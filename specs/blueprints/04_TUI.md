@@ -1,369 +1,260 @@
 # Saltpilot — TUI Blueprint
 
-**Version:** 1.4
+**Version:** 2.0
 **Status:** Design baseline
-**v1.4:** transport decision — the TUI is an **ACP (Agent Client Protocol) client** driving `hermes acp` (§1, §2), resolving the Main Proposal's open question about a custom frontend attaching to Hermes. ACP chosen over the internal `tui_gateway` JSON-RPC for stability (documented standard); `tui_gateway` kept as a per-gap fallback. Verified against Hermes's docs (v0.14+); pin a version and confirm the ACP event surface at build time.
-**v1.3:** model-name sync — status headers now show the current local stack (Qwen broker · Foundation-Sec · DeepHat) instead of the old WhiteRabbitNeo/V4 mix; matches Copilot §4 (broker-fronted stack).
-**v1.2 adds:** the long-haul UX (§5.9) — digests over firehose with widening alert batching, "since you were away" summaries, `/pause`+`/resume` for multi-session marathons, `/handoff`, bounded scrollback, and a load/thermal/health indicator — plus the commands in §6.5. Native marathon support (Main Proposal §4.2).
-**v1.1 adds:** the recon↔copilot communication made visible — exploit-candidates-with-conditions (feasibility ●/◐/○) and defenses in the focus views (§5.3), the enrichment screen showing a hands-on finding confirmed and folded in with candidates flipping and re-recon firing (§5.8), the `/found` enrichment command distinct from `send to copilot` (§6.5), and enrichment in the state-transition map (§7).
-**Part of:** Saltpilot. The **Main Proposal** is the source of truth for the program, its integration, and shared infrastructure. This blueprint owns the **frontend**: the TUI's tech stack, screens, interactions, and keybindings. The backend it drives is **Hermes** (via ACP — Main Proposal §2), which runs the Copilot and Auto-Recon logic detailed in their blueprints.
+**v2.0 — rewrite: Hermes TUI widgets replace the Rust TUI.** The frontend is now Hermes's own TUI (`hermes --tui`, React + Ink — a Claude-Code-style chat) extended with Saltpilot **widget apps**: an **ambient recon side rail** that shows the work live beside the chat, and **modal focus views** bound to slash commands. The Rust / Ratatui client over ACP (v1.0–1.4) is retired: it would have rebuilt the chat Hermes already provides. Verified against the Hermes source (`ui-tui/src/sdk/`, commit `b5d7318b`, 2026-12-09); the Hermes version is pinned and the widgets are covered by the Hermes contract test (Main Proposal §2).
+**v1.4 and earlier:** the Rust / Ratatui two-pane cockpit over ACP, its screens, and the long-haul UX. The screen *content* (recon overview, category focus views, coverage ledger, enrichment, digests) carries forward below; the *container* changed.
+**Part of:** Saltpilot. The **Main Proposal** is the source of truth for the program. This blueprint owns the **frontend**: which widgets exist, what each shows, how they get their data, and how the operator acts.
 
 ---
 
 ## 1. Role and Boundary
 
-The TUI is Saltpilot's face — and only its face. It is **one client on Hermes's session plane**, driving the agent through the **Agent Client Protocol (ACP)**: `hermes acp` runs Hermes as an ACP server, and the TUI is an ACP client. It renders state and sends intent; it contains no security logic, no model calls, and no scope decisions. Everything that matters — the agent loop, model inference, recon orchestration, scope enforcement — lives behind ACP in Hermes and the MCP tools it calls, so the TUI can crash, restart, or be swapped without risk to an engagement.
+The frontend is **Hermes's TUI plus Saltpilot widgets** — and only views. The chat (left, the transcript and composer) *is* the Copilot conversation, rendered by Hermes. The widgets render Saltpilot state; they contain **no security logic, no model calls, no scope decisions, and no write path**. Everything that matters — recon, models, scope, the RoE — runs behind Hermes in the Saltpilot MCP servers.
 
-This resolves the Main Proposal's open question (§2 / §10): a custom local frontend attaching to Hermes is a **first-class, documented pattern**, not a hope. The same session plane already serves Hermes's own CLI/TUI and its ~20 messaging gateways; the Saltpilot TUI is one more client — so the backend stays scriptable and Hermes-drivable without the UI (Main Proposal §5.1), and the UI stays free to be fast and disposable.
+```text
+   operator ──types──▶ composer ──▶ Hermes ──MCP──▶ Saltpilot backend (Python)
+                                                        │  writes state
+                                                        ▼
+   widgets  ◀──reads── state channel (snapshot file / local socket, read-only)
+```
+
+**Actions go through the composer, never through a widget.** The Hermes widget SDK gives a widget `openWidget` / `updateWidget` and rendering primitives, but no call that sends a command to the agent. So every action is a typed slash command or prose in the composer (`/deep api.acme.com`, `/found …`, "send admin.acme.com to the copilot"), handled by the Saltpilot skill and MCP tools. Widgets show the key hints for those commands. This keeps one write path, through Hermes, where the RoE and the ledger see it.
+
+The backend stays usable **headless** — classic `hermes` CLI, a schedule, a script — because the widgets only render state that already exists.
 
 ---
 
 ## 2. Tech Stack
 
-- **Language / framework — Rust + Ratatui.** Chosen for smooth, high-frequency redraws of a dense, live-updating dashboard — the case where a Python TUI (Textual) shows its overhead. Reuses existing Saltnitor (Ratatui) experience.
-- **Terminal backend — crossterm** (cross-platform; raw mode, events, resize).
-- **Async runtime — tokio.** The TUI multiplexes three event sources: keyboard/mouse input, a render tick, and a stream of backend events (findings, wave progress, alerts). An async select-loop keeps input responsive while recon streams.
-- **Transport — ACP (Agent Client Protocol).** The TUI speaks **ACP** to `hermes acp` (Main Proposal §2). ACP is a documented standard (Zed's editor↔agent protocol), so it is a stable contract that survives Hermes upgrades — chosen over Hermes's *internal* `tui_gateway` JSON-RPC, which is undocumented and free to change per release. Two directions:
-  - **Commands up** (TUI → Hermes): `start_engagement`, `set_scope`, `set_mode`, `focus_category`, `deep <asset>`, `send_to_copilot <ref>`, `chat <text>`, `report`.
-  - **Events down** (Hermes → TUI): `finding`, `wave_progress`, `coverage_update`, `critical_alert`, `copilot_token` (streaming chat), `tool_doctor_report`, `arbiter_state`.
-  Saltpilot-specific cockpit events ride over ACP as structured payloads. **Caveat to confirm at build time:** ACP is editor-oriented, so pin a Hermes version and verify (`hermes acp --help`) that it carries these cockpit events plus the streaming and handoff signals; anything ACP can't express falls back to the internal `tui_gateway` JSON-RPC or a side MCP channel — ACP for the main drive, `tui_gateway` only for a specific gap, never wholesale.
-- **State model — local view-state only.** The TUI keeps a lightweight projection of engagement state for rendering (the surface tree, wave status, alert list, chat scrollback). The backend remains the source of truth; the TUI reconciles on each event and can request a full snapshot on reconnect.
-- **Alternative considered — Go + Bubble Tea.** Viable and faster to build; rejected only because Rust/Ratatui gives a hair more performance and reuses existing skill. Recorded so the trade-off is explicit.
+- **Host:** `hermes --tui` (React + Ink, TypeScript) at the pinned Hermes version. Widgets do **not** render in the classic `hermes` CLI or in messaging gateways; there the same information is available as Saltpilot commands that print text (`/recon-status`, `/cov`, …).
+- **Widget format:** plain ESM JavaScript files in `~/.hermes/tui-widgets/`, each default-exporting `register(sdk)`. No JSX (`sdk.h` = `React.createElement`), no package imports; UI parts come from `sdk` (`Box`, `Text`, `Dialog`, `Overlay`, `WidgetGrid`, `GridAreas`, `Accordion`, `sparkline`, `gauge`, `hbars`, `ShimmerRows`, …). Hermes hot-reloads the directory; `/widgets-reload` forces a rescan.
+- **Source language:** **TypeScript**, compiled with `tsc` to `.mjs` (ES2022 modules, no bundler, no imports in the output except `node:` built-ins for the state channel). Source lives in the repo under `widgets/src/`; `make widgets` builds into `widgets/dist/` and installs (copies) into `~/.hermes/tui-widgets/`. Types for the `sdk` object are a local `.d.ts` copied from the pinned Hermes version.
+- **Modes and zones** (from the Hermes widget SDK):
+  - `ambient` — glanceable, captures no keys (accordions respond to mouse clicks), never blocks the composer; the same command toggles it. Placed in a **rail** (`top-right` / `bottom-right` / `top-left` / `bottom-left`, a side column the transcript wraps around; `width` reserves that many columns) or a **dock** (`dock-top` / `dock-bottom`, full-width chrome rows, ≤ ~6 rows).
+  - `modal` — owns every key until closed (`Esc` / `q` → `reduce` returns `null`); full overlay for detail. One modal at a time.
+- **Theming:** theme tones only (`t.color.primary/label/muted/ok/error/…`), never fixed colors, so widgets follow `/skin` and light/dark.
+- **Stable sizing:** fixed `Dialog` widths, padded numbers, constant row counts per phase — a ticking widget must never resize.
 
 ---
 
-## 3. Design Principles
+## 3. The State Channel (decided by the P0 spike)
 
-1. **Two panes embody the two features.** Left = **Copilot** (depth, human-driven). Right = **Auto-Recon** (breadth, autonomous, streaming). The seam between features is a keystroke (`→ send to copilot`).
-2. **Left pane feels like Claude Code CLI.** Clean streaming responses, tool/command results inline and collapsible, minimal chrome, keyboard-first, the conversation as the focus.
-3. **Right pane is overview + focus (depth, not density).** A labeled at-a-glance map by default; drill into a category or asset for full, **category-specific** detail. Minimize for scanning, expand for using.
-4. **Command + chat mix.** One input bar: prose goes to the Copilot, `/commands` drive the engine. Most actions have both a command and a keybinding.
-5. **Visible, never silent.** Suppressed noise shows as counts, failures as a coverage ledger, critical findings as interrupts — never hidden (a program-wide principle, surfaced in the UI).
+Widgets need live Saltpilot state. Two candidate mechanisms; the **P0 widget spike** picks one by test:
+
+| | A. Snapshot file (default) | B. Local Unix socket |
+|---|---|---|
+| Backend side | MCP servers rewrite `~/.saltpilot/state/<engagement>.json` **atomically** (write temp + rename) on every state change, debounced to ≤ 4 writes/s | A small read-only server on `~/.saltpilot/state.sock` streams JSON-lines events |
+| Widget side | `node:fs` `watch` + read on change | `node:net` connect, parse lines, reconnect with backoff |
+| Pros | Trivial, crash-proof, inspectable with `cat` | Lower latency, no file churn |
+| Cons | File churn on busy waves | One more long-lived process to supervise |
+
+**Spike pass criteria:** (1) a widget file can import `node:fs` / `node:net` under the pinned Hermes loader; (2) an update reaches the rail within 1 s; (3) killing and restarting the backend leaves the widget showing a clear `stale` badge, then recovering — never crashing the TUI.
+
+**Snapshot shape** (both mechanisms carry the same document; versioned):
+
+```json
+{
+  "v": 1,
+  "engagement": {"id": "acme-bb", "kind": "real", "mode": "white", "target": "acme.com",
+                  "window": {"starts_at": "…", "ends_at": "…", "open": true},
+                  "noise_profile": "balanced"},
+  "wave": {"name": "W2", "progress": 0.71, "running": 3, "queued": 12, "paused": false},
+  "budgets": {"depth_left": 2, "tasks_left": 140, "wallclock_left_s": 9300},
+  "alerts": [{"id": "a7", "severity": "critical", "title": "exposed admin creds",
+              "asset": "admin.acme.com", "kev": false}],
+  "categories": [{"name": "web", "assets": 14, "findings": 6, "interesting": true}],
+  "coverage": {"ok": 31, "fail": 2, "skip": 4, "scope_incidents": 0},
+  "models": {"resident": "foundation-sec-8b", "reasoner": "local"},
+  "health": {"gpu_util": 0.78, "mem_ok": true, "backoff_hosts": 1},
+  "updated_at": "…"
+}
+```
+
+Detail for focus views (asset lists, candidates, coverage rows) is read from per-view snapshot files (`<engagement>.web.json`, `.ad.json`, `.cov.json`, …) written only while that view is open, so the main snapshot stays small.
 
 ---
 
 ## 4. Layout
 
 ```text
-┌─ status header ───────────────────────────────────────────────────────────┐
-│  COPILOT  (left, ~60%)              │  RECON · LIVE  (right, ~40%)          │
-│  Claude-Code-feel chat              │  overview by default / focus on drill │
-│                                     │                                       │
-├─────────────────────────────────────┴───────────────────────────────────────┤
-│  input bar: prose → Copilot   |   /commands → engine            [mode][live] │
-└──────────────────────────────────────────────────────────────────────────────┘
+┌─ hermes --tui ──────────────────────────────────┬─ /recon  (ambient, top-right rail, w=44) ─┐
+│ transcript: the Copilot conversation            │ RECON  acme.com · real · white            │
+│  (Hermes renders it; tool calls inline)         │ window open · noise balanced              │
+│                                                 │ wave W2 ███████░░░ 71%  run 3 · q 12      │
+│                                                 │ ⚠ 2 critical                               │
+│                                                 │ web   14 assets ·  6 findings ◆            │
+│                                                 │ net   22 hosts  · 39 services              │
+│                                                 │ cov   ok 31 · fail 2 · skip 4              │
+│                                                 │ ▸ alerts (click)   ▸ budgets (click)       │
+├─────────────────────────────────────────────────┴───────────────────────────────────────────┤
+│ › composer: prose → Copilot · /commands → Saltpilot skill                    [Hermes status] │
+└──────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-- **Status header** — program name, mode (White/Red), scope, loaded models, live indicator.
-- **Left pane** — Copilot conversation + inline command/tool results.
-- **Right pane** — recon overview (default) or a focused category/asset (expands).
-- **Input bar** — single line; prose or `/command`; shows current mode and recon-live state.
+- **Transcript + composer** — Hermes's own; the Copilot conversation.
+- **Recon rail** — `/recon` toggles it. Width 44 by default (`SALTPILOT_RAIL_WIDTH`, 36–46). At terminal widths below ~110 columns the operator can move it to a dock (`/recon dock`) showing a 4-row summary instead.
+- **Focus views** — modal overlays opened by command; `Esc` returns to the chat with the rail still live.
 
 ---
 
-## 5. Screens (per function)
+## 5. Widgets
 
-### 5.1 Engagement start (scope + mode)
+### 5.1 Engagement start (`/engage` — modal form)
 
-The first screen. Recon does **not** run until scope is set — scope fails closed (Main Proposal §2). Mode defaults to White.
+A modal form collects the RoE; on `Enter` it does **not** start anything itself — it writes the form into the composer as a `/engage-confirm …` command for the operator to send, so the start goes through Hermes and the ledger (§1). The backend validates the RoE (fail closed), runs the tool-doctor preflight, and prints the preflight result in the transcript.
 
 ```text
-┌─ Saltpilot · NEW ENGAGEMENT ─────────────────────────────────────────────┐
-│                                                                           │
-│   target      ┃ acme.com                                                  │
-│   scope       ┃ *.acme.com, 203.0.113.0/24                                │
-│   out-of-scope┃ blog.acme.com                                             │
-│   mode        ┃ ( • ) White-pentest   ( ) Red-stealth                     │
-│                                                                           │
-│   [ Tab ] move field   [ Space ] toggle mode   [ Enter ] run preflight    │
+┌─ Saltpilot · NEW ENGAGEMENT ──────────────────────────────────────────────┐
+│ name          ┃ acme-bb                                                  │
+│ kind          ┃ ( • ) real   ( ) practice                                │
+│ in scope      ┃ *.acme.com, 203.0.113.0/24                               │
+│ out of scope  ┃ blog.acme.com                                            │
+│ window        ┃ 2026-12-09 09:00 → 2027-01-09 18:00 (+07)                │
+│ noise         ┃ ( ) quiet ( • ) balanced ( ) aggressive  [program: 10 rps]│
+│ program rules ┃ exclude /logout,/delete* · header X-Bug-Bounty: <handle>  │
+│ [Tab] field  [Space] toggle  [Enter] → composer   [Esc] cancel          │
 └───────────────────────────────────────────────────────────────────────────┘
 ```
 
-`Enter` runs the **tool-doctor preflight** (Auto-Recon Blueprint §4.1) before recon starts:
+`aggressive` is refused for `kind = real` unless the program rules allow it. Capabilities not yet promoted through the live gate are listed in the preflight output as `practice-only` (Main Proposal §3.4).
+
+### 5.2 Recon rail (`/recon` — ambient, the side panel)
+
+The default working view (§4 layout). Regions, top to bottom: **engagement line** (target, kind, mode, window state, noise profile — a closed window shows `WINDOW CLOSED · passive only`); **wave** (gauge, running/queued, `paused`); **alerts** count; **surface by category** (assets, findings, ◆ where interesting); **coverage** (ok/fail/skip, scope incidents in red when > 0); **accordions** (click) for the alert list and budgets left. A `stale` badge appears when the state channel has not updated for 10 s.
+
+### 5.3 Focus — Web (`/recon-web` — modal)
 
 ```text
-┌─ Saltpilot · PREFLIGHT ───────────────────────────────────────────────────┐
-│  ✓ nmap 7.94     ✓ httpx 1.6     ✓ subfinder 2.6     ✓ nuclei 3.x         │
-│  ✗ ffuf          not found  →  go install …/ffuf/v2@latest   [ i: install ]│
-│  ⚠ amass 3.x     v4 recommended → …                          [ u: upgrade ]│
-│                                                                           │
-│  18 ready · 1 missing · 1 outdated      [ Enter ] start anyway   [ a: all ]│
-└───────────────────────────────────────────────────────────────────────────┘
+┌─ Saltpilot · RECON ▸ WEB ──────────────────[ 14 hosts · 6 findings · Esc back ]─┐
+│ HOST                TECH / SERVER       STATUS  NOTES                          │
+│ ⚠ admin.acme.com    nginx · PHP 7.4     200     exposed .git · login form      │
+│ ◆ api.acme.com      nginx · Node 18     200     /v2 swagger open · JWT         │
+│   dev.acme.com      Jenkins 2.x         403     login                          │
+│ ───────────────────────────────────────────────────────────────────────────── │
+│ ▸ admin.acme.com                                                               │
+│   endpoints   /admin  /login  /.git/HEAD  /api/v1/users                        │
+│   params      ?id= (admin)   ?redirect= (login)                                │
+│   defenses    Cloudflare WAF · no rate-limit on /login                         │
+│   candidates  ● ready        exposed .git → source disclosure                  │
+│               ◐ conditional  IDOR /api/v1/users — needs: valid session         │
+│               ○ blocked      SQLi /search — blocked by WAF → needs bypass       │
+│   tried       probe_web ✓ · crawl ✓ · discover_content ✓ · check_known_vulns ✗ │
+│   evidence    3 exchanges (sha256:9f2c… · 41ab… · 7d0e…)                        │
+│   commands    /deep admin.acme.com · /send admin.acme.com · /evidence 9f2c     │
+└────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-- `i` / `u` print the exact remediation (tell-by-default); `a` applies all fixes **only if** auto-remediation is enabled (opt-in). `Enter` starts recon with fallbacks covering the gaps.
+`j`/`k` move between hosts, `Enter` expands one. The **tried** line comes from the exploration graph via anchors (Knowledge §3.1); **evidence** lists hashes from the evidence store. The **commands** line is a hint: the operator types them in the composer after closing the view (or copies with `c`).
 
-### 5.2 Main split — overview (the default working screen)
+### 5.4 Focus — Network (`/recon-net`) and AD (`/recon-ad`) — modal, P3
+
+Same frame, category-specific fields. Network: IP, open ports, services + versions, OS guess, validated CVEs (KEV-marked). AD:
 
 ```text
-┌─ Saltpilot ─────────────────[ White │ scope *.acme.com │ models Qwen·FSec·DHat ]─┐
-│ COPILOT                            │ RECON · LIVE                                │
-│                                    │ ENGAGEMENT                                  │
-│ you ▸ most promising surface?      │   mode   White-pentest   target acme.com    │
-│                                    │   wave   W1 fast-active ▸  ●●●○  62%        │
-│ saltpilot ▸ top targets:           │   coverage  ok 31 · fail 2 · skip 4  [/cov] │
-│  1 admin.acme.com — exposed .git   │ ───────────────────────────────────────    │
-│  2 api.acme.com — swagger open     │ ⚠ CRITICAL ALERTS (2)                       │
-│  3 dev.acme.com — Jenkins 2.x      │   exposed admin creds @ admin.acme.com      │
-│                                    │   public S3 bucket    acme-backups          │
-│ you ▸ /focus web                   │ ───────────────────────────────────────    │
-│                                    │ SURFACE BY CATEGORY         [/focus <cat>]  │
-│ saltpilot ▸ focusing web surface → │   ▸ Web      14 hosts · 6 findings  ◆        │
-│                                    │     Cloud     3 assets · 2 findings  ◆       │
-│                                    │     Network  22 hosts · 39 services          │
-│                                    │     AD        1 domain · 1 finding  ◆        │
-│                                    │     OSINT    31 subdomains · 4 leaks  ◆      │
-├────────────────────────────────────┴───────────────────────────────────────────────┤
-│ › ask… or  /focus <cat> /deep <host> /findings /scope /mode red /report  [White][⏵]│
-└──────────────────────────────────────────────────────────────────────────────────────┘
+┌─ Saltpilot · RECON ▸ AD ───────────────────[ corp.acme.local · Esc back ]──────┐
+│ DOMAIN  corp.acme.local     users 412 · groups 38 · computers 96               │
+│ ⚠ KERBEROASTABLE (3)        svc_sql · svc_backup · svc_web                      │
+│ ⚠ AS-REP ROASTABLE (1)      j.doe                                               │
+│ ◆ ACL PATHS                 Helpdesk → GenericAll → Domain Admins               │
+│   SHARES                    \\fs01\backups (read) · \\fs01\hr$ (denied)         │
+│   TRUSTS                    corp.acme.local ↔ legacy.acme.local                 │
+└────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-Labeled regions: **ENGAGEMENT** (status), **CRITICAL ALERTS** (escalations), **SURFACE BY CATEGORY** (every domain, its size, and ◆ where the interesting findings are).
+Cloud and apps views follow in P5 with their own fields (resource type / exposure / IAM; endpoints / secrets / dependencies).
 
-### 5.3 Focus — Web (category-specific fields)
+### 5.5 Critical alerts (`/alerts` — ambient, `dock-top`)
 
-`/focus web` (or select the row + `Enter`) expands the recon view to give columns room:
+When the snapshot gains a new critical alert (CVSS ≥ 9, CISA KEV match, exposed secrets, unauthenticated admin surface), the rail widget calls `sdk.openWidget` on the alerts card, which docks under the top status bar:
 
 ```text
-┌─ Saltpilot · RECON ▸ WEB ──────────────────[ 14 hosts · 6 findings · esc back ]─┐
-│ HOST                TECH / SERVER       STATUS  NOTES                             │
-│ ⚠ admin.acme.com    nginx · PHP 7.4     200     exposed .git · login form         │
-│ ◆ api.acme.com      nginx · Node 18     200     /v2 swagger open · JWT            │
-│   dev.acme.com      Jenkins 2.x         403     login · CVE-2024-xxxx?            │
-│ ─────────────────────────────────────────────────────────────────────────────   │
-│ ▸ admin.acme.com                                                                  │
-│   endpoints   /admin  /login  /.git/HEAD  /api/v1/users                          │
-│   params      ?id= (admin)   ?redirect= (login)                                  │
-│   defenses    Cloudflare WAF · no rate-limit on /login                           │
-│   candidates  ● ready        exposed .git → source disclosure                    │
-│               ◐ conditional  IDOR /api/v1/users — needs: valid session           │
-│               ○ blocked      SQLi /search — blocked by WAF → needs bypass         │
-│   next        dump .git → source review · get a session to test IDOR            │
-│   actions     [d /deep] [s → send to copilot] [c copy] [n note]                  │
-└───────────────────────────────────────────────────────────────────────────────────┘
+┌ ⚠ CRITICAL · exposed admin creds · admin.acme.com /.git/config · /alert a7 · /alerts to hide ┐
 ```
 
-The **candidates** block is recon's §5.7 output made visible — feasibility (`● ready · ◐ conditional · ○ blocked`) with the *condition* spelled out (what a conditional one needs, what a blocked one is blocked by). This is the line that changes when you enrich: supply the missing session and the `◐ conditional` IDOR flips to `● ready` (§5.8).
+The backend also prints one transcript line, so the alert is visible in the classic CLI too. Non-critical notices (tool-doctor notes, coverage gaps) are batched into the digest (§6), never into this card. *(Opening a widget from another widget's state change is a P0 spike check.)*
 
-### 5.4 Focus — AD (entirely different fields)
-
-`/focus ad` — same panel, domain-appropriate fields, proving the category-awareness:
+### 5.6 Coverage ledger (`/cov` — modal)
 
 ```text
-┌─ Saltpilot · RECON ▸ AD ───────────────────[ corp.acme.local · esc back ]───────┐
-│ DOMAIN  corp.acme.local     users 412 · groups 38 · computers 96                 │
-│ ─────────────────────────────────────────────────────────────────────────────  │
-│ ⚠ KERBEROASTABLE (3)        svc_sql · svc_backup · svc_web                        │
-│ ⚠ AS-REP ROASTABLE (1)      j.doe                                                 │
-│ ◆ ACL PATHS                 Helpdesk → GenericAll → Domain Admins                 │
-│   SHARES                    \\fs01\backups (read) · \\fs01\hr$ (denied)           │
-│   TRUSTS                    corp.acme.local ↔ legacy.acme.local                   │
-│ ─────────────────────────────────────────────────────────────────────────────  │
-│ ▸ svc_sql  (kerberoastable)                                                      │
-│   spn        MSSQLSvc/sql01.corp.acme.local:1433                                 │
-│   member of  Domain Users · SQL Admins                                           │
-│   next       roast → offline crack → SQL Admins                                  │
-│   actions    [d /deep]  [n /note]  [s → send to copilot]                         │
-└──────────────────────────────────────────────────────────────────────────────────┘
+┌─ Saltpilot · COVERAGE ──────────────────────────────────────[ Esc back ]─┐
+│ ok 31 · fail 2 · skip 4 · scope incidents 0                              │
+│ ✓ web/probe_web · web/crawl · net/discover_services(top) · osint/subs …  │
+│ ✗ web/check_known_vulns admin.acme.com  timeout ×3   → /retry-intent 88  │
+│ ✗ net/discover_services(full) 203.0.113.7  unreachable → /retry-intent 91 │
+│ ⤿ web/discover_content /delete*  skipped — program rule exclude_paths     │
+│ ⤿ all active  14:00–14:20  skipped — authorized window closed             │
+└──────────────────────────────────────────────────────────────────────────┘
 ```
 
-**Per-category fields** (what each focus view renders):
-- **Web** — host, tech/server, status; asset: endpoints, params, findings, tech, next.
-- **Network** — IP, open ports, services + versions, OS, CVEs.
-- **Cloud** — resource type, public/exposure, service, IAM/misconfig.
-- **AD/OS** — kerberoastable / AS-REP accounts, ACL paths, shares, trusts, SPNs.
-- **Apps** — endpoints/secrets found, permissions, vulnerable dependencies.
-- **OSINT** — subdomains, emails, leaked credentials, exposed repos.
+Built from intents and outcomes in the exploration graph (Auto-Recon §7.7). RoE skips name the rule that blocked them.
 
-### 5.5 Critical-finding alert
+### 5.7 Enrichment (`/found` — chat + rail)
 
-A high-severity finding (exposed creds, CVSS ≥ 9) **interrupts** rather than waiting in the stream (Main Proposal §3.3): the ALERTS region flashes, a bell rings (optional), and a toast appears over the right pane. It never auto-acts.
+The operator types `/found cred svc_admin:… @ admin.acme.com` (or says it in prose). The **transcript** shows the Copilot's confirm-by-reasoning and the operator's own verification result; on confirmation the fact is written and the **rail** and any open focus view update from the snapshot: the credential appears, `◐ conditional` candidates it satisfies flip to `● ready`, and any re-recon sprint it unblocks shows in the wave line. (Architecture: Copilot §7.9.)
 
-```text
-│                                    │ ╔═══════════════════════════════════════╗ │
-│                                    │ ║ ⚠ CRITICAL — exposed admin creds       ║ │
-│                                    │ ║   admin.acme.com  /.git/config         ║ │
-│                                    │ ║   [ Enter focus ] [ s → copilot ] [esc]║ │
-│                                    │ ╚═══════════════════════════════════════╝ │
-```
+### 5.8 Evidence and ledger (`/evidence <hash>`, `/why <id>` — modal)
 
-Non-critical notifications (tool-doctor notes, coverage gaps) are **batched** into a quiet area so the alert channel stays meaningful.
+- `/evidence <hash>` — shows a captured request/response (headers + truncated body, `sensitive` values masked; `u` to unmask locally).
+- `/why <answer-or-finding-id>` — the ledger chain behind an answer or finding: facts retrieved, model and seat, grounding-guard result, the intents and tool runs that produced the facts (Copilot §13.6).
 
-### 5.6 Coverage ledger (`/cov`)
+### 5.9 Report preview (`/report` — modal)
 
-The full picture of what recon did, didn't, and couldn't — the visible-gaps principle made browsable.
-
-```text
-┌─ Saltpilot · COVERAGE ─────────────────────────────────[ esc back ]───────┐
-│  ok 31 · fail 2 · skip 4                                                   │
-│  ✓ web/httpx · web/ffuf · net/nmap-top · osint/subfinder · …              │
-│  ✗ web/nuclei  admin.acme.com  timeout ×3 → fell back to manual  [retry]  │
-│  ✗ net/nmap-full 203.0.113.7  host unreachable                  [retry]  │
-│  ⤿ cloud/prowler  skipped — no creds (passive only)                       │
-└───────────────────────────────────────────────────────────────────────────┘
-```
-
-### 5.7 Report (`/report`)
-
-Generates the engagement report from the graph + audit trail; preview in-pane, then export.
-
-```text
-┌─ Saltpilot · REPORT ───────────────────────────────────[ e: export md/pdf ]─┐
-│  Engagement acme.com · White-pentest · 2026-…                               │
-│  Surface: 14 web · 22 net · 3 cloud · 1 AD · 31 subdomains                  │
-│  Findings: 2 critical · 4 high · 9 medium …                                 │
-│  [ preview scrolls here ]                                                    │
-└──────────────────────────────────────────────────────────────────────────────┘
-```
-
-### 5.8 Enrichment — a hands-on finding, confirmed and folded in (recon ↔ copilot)
-
-This is the screen that shows the two features **talking to each other**. You've been testing by hand and cracked a credential recon couldn't have. You submit it; the **left pane (Copilot)** confirms it and the **right pane (Recon)** updates the shared model live — the fact lands, blocked candidates flip, re-recon fires, the path opens. Left is the confirm *conversation*; right is the shared graph *reacting*. (Architecture: Main Proposal §3.3 enrichment channel; Copilot §7.9; Auto-Recon §7.6 re-recon.)
-
-```text
-┌─ Saltpilot ─────────────────[ White │ scope *.acme.com │ models Qwen·FSec·DHat ]─┐
-│ COPILOT                            │ RECON · LIVE                                │
-│ you ▸ /found cred svc_admin:•••    │ ENGAGEMENT                                  │
-│       @ admin.acme.com             │   wave  W2 deep ▸ + re-recon   ●●●◐         │
-│                                    │ ─────────────────────────────────────────  │
-│ saltpilot ▸ confirming…            │ ENRICHMENT  ← operator finding              │
-│  reason: matches the login form    │   + credential  svc_admin @ admin.acme.com  │
-│   recon saw; name fits the pattern │     confirmed ✓  (session verified)         │
-│  check: authenticated → 200 ✓      │     satisfies →  "valid session"            │
-│  confirmed — writing to graph.     │ ─────────────────────────────────────────  │
-│                                    │ PATHS UPDATED  (re-derived)                 │
-│ saltpilot ▸ that unblocked 2:      │   IDOR /api/v1/users    ○ blocked → ● ready │
-│  • IDOR /api/v1/users → now READY  │   auth'd content disc.  skipped → running…  │
-│  • re-running auth'd content disc. │     ↳ new: /admin/export  /admin/users      │
-│  new chain:                        │ ─────────────────────────────────────────  │
-│    creds → IDOR → user PII dump    │ SURFACE BY CATEGORY                         │
-│                                    │   ▸ Web    14 hosts · 7 findings  ◆ (+1)    │
-│ you ▸ show me the chain            │     AD      1 domain · 1 finding            │
-├────────────────────────────────────┴───────────────────────────────────────────────┤
-│ › /found <fact>  ·  ask…  ·  /focus web  /deep <host>  /report        [White][⏵]  │
-└──────────────────────────────────────────────────────────────────────────────────────┘
-```
-
-Reading it as a conversation between the two panes: you `/found` a credential → the Copilot **reasons** then **actively verifies** it (the "both" confirmation) → on success it **writes to the shared graph**, where the credential appears with a `satisfies → "valid session"` link → that satisfied precondition **re-derives feasibility**, so the IDOR candidate flips `○ blocked → ● ready` → the previously-skipped authenticated content discovery **re-runs** (a re-recon sprint) and surfaces new endpoints → the surface count ticks up and a **new attack chain** becomes available. Everything on the right moved because of one fact on the left. Steering (`/deep`) aims the scanners; enrichment (`/found`) feeds the model — this screen is the second one.
-
-### 5.9 Long-haul UX — digests, pause, and shift-handoff
-
-A marathon (and a job spanning several) wears the operator as much as the machine, so the TUI's long-run job is to protect *attention*: surface what changed, never a firehose, and make stopping and resuming clean (Main Proposal §4.2; backend mechanisms in Auto-Recon §8.2 / Copilot §4.4).
-
-- **Digests over firehose.** On a cadence (and on demand via `/digest`), a rollup rather than a running stream: *what changed, what's newly actionable, what needs your decision* since the last digest. Alert batching **widens** as the run lengthens — early on you see more; hours in, only the batched digest and true criticals — so a 24h run doesn't become either a wall of noise or alert-fatigue.
-- **"Since you were away."** After a pause, a lock, or a new session, the first thing shown is a summary of what the autonomous side did while you were gone (findings, completed re-recon sprints, candidates that flipped) — so you re-enter with context, not a cold panel.
-- **Pause / resume.** `/pause` checkpoints and gracefully quiesces (running scans finish or checkpoint partial state; the cloud session detaches); `/resume` reloads the checkpoint and re-attaches. The header shows a **paused** state. This is the UI over the backend checkpoint/resume — it's what makes "2–3 marathons per job" feel like one continuous engagement.
-- **Shift-handoff.** `/handoff` emits a human-readable summary — current state, open threads, candidates in play, suggested next steps — for a later session (or another operator) to pick up cold.
-- **Bounded scrollback.** The chat and recon panes cap retained scrollback (older lines page to the transcript on disk, not RAM), so neither the TUI nor the box bloats over a 24h session; full history stays retrievable, just not resident.
-- **Sustainable pace, surfaced.** The header shows a **load/thermal** indicator; when the backend caps sustained GPU/CPU to protect a consumer box (Auto-Recon §8.2 pacing), the TUI shows recon is in a paced/monitoring state rather than looking stalled.
-
-```text
-┌─ Saltpilot · DIGEST ─────────────[ 14:32 → 18:00 · 3h28m · /handoff /pause ]─┐
-│  SINCE 14:32                                                                 │
-│  changed      +6 endpoints · 2 services dropped (reconciled) · +1 subdomain  │
-│  newly actionable  ● IDOR /api/v1/users ready · ◐ SSRF api.acme.com (needs…) │
-│  needs you    2 candidates blocked on a WAF bypass — your call               │
-│  recon        saturated on web → monitoring; deep AD sprint running          │
-│  reasoner     cloud (V4) · 1 brief fallback at 16:10, recovered              │
-│  health       graph hot-set 1.2k nodes (stable) · GPU paced 78% · mem ok     │
-└───────────────────────────────────────────────────────────────────────────────┘
-```
+`/report bb <finding>` (bug bounty) or `/report pentest` renders the generated Markdown in a scrollable modal; `e` writes it to `~/.saltpilot/reports/…` (and PDF for pentest). Findings without evidence appear in a red "unverified observations" box; nothing is submitted anywhere (Copilot §7.11).
 
 ---
 
-## 6. Interactions — what happens when you press what
+## 6. Long-haul UX — digests, pause, handoff
 
-### 6.1 Global keys
+- **Digest (`/digest` — modal; also auto-offered after a pause).** "What changed / newly actionable / needs you" since the last digest: new findings, candidates that flipped, coverage gaps, backoff hosts, window changes. Alert batching widens as a run lengthens (Main Proposal §7).
+- **Pause / resume (`/pause`, `/resume` — commands).** Backend checkpoint + graceful quiesce; the rail shows `paused`.
+- **Handoff (`/handoff` — command).** Writes a Markdown shift summary (state, open threads, candidates in play, suggested next steps) to the engagement folder and prints its path.
+- **Health on the rail.** GPU utilization, memory state, and backoff-host count, so a paced or backed-off recon looks paced, not stalled.
+- **Bounded memory.** Widgets hold only the current snapshot; history lives in the backend and the ledger, never in the TUI process.
 
-| Key | Action |
-|---|---|
-| `Tab` / `Shift-Tab` | Move focus between panes (chat ↔ recon) |
-| `Ctrl-K` | Command palette (fuzzy over all `/commands`) |
-| `?` | Help / keybinding cheatsheet overlay |
-| `Esc` | Back up one level (asset → category → overview); close overlay |
-| `Ctrl-C` | Quit (confirm if recon is running) |
-| `PgUp`/`PgDn` | Scroll the focused pane |
+---
 
-### 6.2 Input bar
+## 7. Commands and Keys
 
-- Type **prose** + `Enter` → sent to the Copilot (left pane streams the reply, Claude-Code style).
-- Type **`/command`** + `Enter` → routed to the engine; result renders inline (left) or updates the panel (right).
-- `↑`/`↓` at an empty bar → command/prompt history.
-- `Tab` mid-`/command` → autocomplete.
-
-### 6.3 Recon panel — navigation
-
-| Context | Key | Action |
+| Command | Kind | Effect |
 |---|---|---|
-| Overview | `j`/`k` or `↑`/`↓` | Move between categories |
-| Overview | `Enter` | Focus the selected category (expands) |
-| Focus (list) | `j`/`k` | Move between assets |
-| Focus (list) | `Enter` | Open asset detail (the learning-doc view) |
-| Focus | `Esc` | Collapse back to overview |
+| `/recon` · `/recon dock` | widget toggle | Recon rail (side) or dock (narrow terminals) |
+| `/recon-web` · `/recon-net` · `/recon-ad` | modal widget | Category focus views |
+| `/alerts` | widget toggle | Critical-alert card |
+| `/cov` | modal widget | Coverage ledger |
+| `/engage` | modal widget | RoE form → writes `/engage-confirm …` into the composer |
+| `/evidence <hash>` · `/why <id>` · `/report …` · `/digest` | modal widget | Evidence, ledger trace, report preview, digest |
+| `/deep <asset>` | skill command | Steer deep recon (Main Proposal §3.3) |
+| `/send <asset>` | skill command | Push an asset + its findings into the conversation |
+| `/found <fact>` | skill command | Enrichment (Copilot §7.9) |
+| `/retest <finding>` | skill command | Record a retest outcome (Copilot §7.10) |
+| `/retry-intent <id>` | skill command | Re-run a failed intent (RoE-checked) |
+| `/mode white` · `/mode red` | skill command | Switch recon posture |
+| `/pause` · `/resume` · `/handoff` | skill command | Long-haul controls |
+| `/promote <capability>` | skill command | Live gate (Main Proposal §3.4) |
 
-### 6.4 Asset actions (in a focused asset)
-
-| Key | Command | Result |
-|---|---|---|
-| `d` | `/deep <asset>` | Retarget deep recon (W2/W3) at this asset; **bidirectional steering** — the engine concentrates here |
-| `s` | `→ send to copilot` | Push the asset + its findings into the Copilot conversation (the breadth→depth handoff, one keystroke) |
-| `c` | copy | Copy the asset's primary value (URL/host) to clipboard |
-| `n` | `/note` | Attach an operator note (persisted to the graph) |
-
-### 6.5 Commands (engine)
-
-| Command | Effect |
-|---|---|
-| `/focus <cat>` | Focus a recon category (web/cloud/net/ad/apps/osint) |
-| `/deep <host>` | Aim deep recon at a host (also the `d` key) — **steering** |
-| `/found <fact>` | Submit a hands-on finding (credential / behavior / new asset) for the Copilot to confirm and fold into the shared model — **enrichment** (§5.8) |
-| `/findings` | Jump to the prioritized findings list |
-| `/cov` | Open the coverage ledger (§5.6) |
-| `/scope` | View / edit engagement scope (re-runs the gate) |
-| `/mode red` \| `/mode white` | Switch recon posture; the header + pacing change live |
-| `/report` | Generate and preview the report (§5.7) |
-| `/digest` | Show the "what changed / newly actionable / needs you" rollup on demand (§5.9) |
-| `/pause` \| `/resume` | Checkpoint + quiesce, or reload + re-attach — for multi-session marathons (§5.9) |
-| `/handoff` | Emit a shift-handoff summary for a later session/operator (§5.9) |
-| `/quit` | Exit (confirm if recon running) |
-
-**Two directions, not to be confused.** `s / send to copilot` pushes a *recon-discovered* asset **into** the Copilot conversation (breadth→depth). `/found` submits *your own* hands-on discovery **into** the shared model via the Copilot's confirm-and-enrich (§5.8). Plain prose works for `/found` too — telling the Copilot "I cracked creds for svc_admin" triggers the same confirm-then-enrich flow; the command is just the explicit form.
-
-### 6.6 Mode switch — what changes visibly
-
-`/mode red` flips the header to **Red-stealth**, recolors the live indicator, and the recon panel begins showing pacing/jitter status; the backend swaps to quiet tooling and low-and-slow timing (Auto-Recon Blueprint §3). `/mode white` reverses it. The switch is live, mid-engagement.
+Keys inside modal widgets: `j`/`k` or `↑`/`↓` move, `Enter` expands, `c` copies the selected value or command, `Esc`/`q` closes. Ambient widgets take no keys (clicks on accordions only). *(How the Saltpilot skill registers its slash commands in the pinned Hermes version is a P0 spike check.)*
 
 ---
 
-## 7. State Transitions
+## 8. P0 Widget Spike — checklist
 
-```text
-  NEW ENGAGEMENT ──Enter──► PREFLIGHT ──start──► MAIN SPLIT (overview)
-                                                   │   ▲
-                              /focus <cat> | Enter │   │ Esc
-                                                   ▼   │
-                                            CATEGORY FOCUS (expanded)
-                                                   │   ▲
-                                       Enter on asset │   │ Esc
-                                                   ▼   │
-                                             ASSET DETAIL ──[s]──► (chat, left)
+The spike is throwaway code that answers these before any widget is built for real:
 
-   enrichment (any state):  /found <fact> | prose  ─►  COPILOT CONFIRMS (left)
-                            ─► on ✓: graph write ─► candidates re-derive (◐/○ → ●)
-                               ─► re-recon sprint ─► PATHS UPDATED (right)   (§5.8)
-   overlays (any state):  COVERAGE (/cov) · REPORT (/report) · HELP (?) · PALETTE (Ctrl-K)
-   interrupts (any state): CRITICAL ALERT toast  ─ Enter→focus the asset / esc→dismiss
-   streaming (always):     findings, wave progress, coverage update the panels live
-```
+1. A compiled `.mjs` from TypeScript loads; `/widgets-reload` lists it under `loaded:`.
+2. `node:fs` and `node:net` imports work inside a widget file under the pinned loader.
+3. An ambient `top-right` rail of width 44 renders the §5.2 regions at 120 columns and stays readable at 110.
+4. A snapshot update reaches the rail in ≤ 1 s; a killed backend shows `stale`, then recovers.
+5. A widget can open another widget (`sdk.openWidget`) on a state change (needed for §5.5).
+6. The Saltpilot skill can expose slash commands (`/deep`, `/found`, …) under the pinned Hermes version, and a modal can place text into the composer (needed for §5.1); if it cannot, `/engage` falls back to printing the command for the operator to copy.
 
-- Recon **streams** into whatever screen is open — focusing a category does not pause the engine; new findings appear in place.
-- The Copilot pane is **always live** on the left; the right pane's depth-state (overview / focus / detail) is independent of it, so you can read recon detail while a Copilot reply streams.
-- **Enrichment is not a mode you enter** — `/found` (or a prose finding) works from any screen. The confirm runs in the left pane; the right pane's candidates and paths re-derive in place as the fact lands (§5.8). This is the visible form of the enrichment channel (Main Proposal §3.3).
+Each item is recorded pass/fail in `specs/gaps.md` (G-W1…G-W6) until closed.
 
 ---
 
-## 8. Realistic Notes
+## 9. Realistic Notes
 
-- **One terminal, two busy panes.** Keep the split readable at 100–120 cols; below that, focus mode should be able to take the full width (the chat collapses to a status line) so detail still has room.
-- **The TUI never blocks on the backend.** Every command is fire-and-forget over IPC; the panel reflects results when events arrive. A slow or busy backend (e.g., the HardwareArbiter making inference wait) shows as a status indicator, never a frozen UI.
-- **Reconnect cleanly.** If the backend restarts, the TUI requests a full state snapshot and repaints — the engagement lives in the backend, not the UI.
+- **The rail is narrow.** ~44 columns fits a summary, not a table. Detail lives in modal views; if daily use shows the rail is too cramped, a separate full-screen view in a split terminal (`saltpilot watch`, a terminal program reading the same state channel) is the fallback — not planned now.
+- **Widgets depend on Hermes internals.** The SDK is not a public, versioned API. The version pin and the contract test (Main Proposal §2) are the defense; a breaking SDK change costs a widget update, never an engagement.
+- **The TUI never blocks on the backend.** Widgets render the last snapshot; a slow backend shows as `stale`, never as a frozen screen.
+- **Classic CLI parity.** Every widget view has a text command equivalent, so the work never depends on the TUI being up.

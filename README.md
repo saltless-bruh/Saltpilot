@@ -19,7 +19,8 @@ scoped target -> recon (nmap + httpx behind Workbenches) -> deterministic normal
 ```
 
 Built as a set of **Hermes MCP servers + a skill**, driven from the `hermes` CLI. No custom TUI,
-no broker, no offense model, no exploitation — those are later slices (see `specs/tasks.md`).
+no broker, no offense model, no exploitation — those are later phases (see `specs/tasks.md`, phases P0–P5; the v1 slice specs are in
+`specs/archive/v1-thin-slice/`).
 
 ## Layout
 

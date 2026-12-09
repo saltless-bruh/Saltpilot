@@ -2,8 +2,9 @@
 
 **Part of:** Saltpilot. The **Main Proposal** is the source of truth for the program-level view, the integration with the Copilot, and shared infrastructure; the **Knowledge-Architecture Blueprint** owns the knowledge layer, including how recon reads and writes it (its §7). This blueprint details one of Saltpilot's two features — the autonomous Auto-Recon Engine (breadth).
 
-**Version:** 1.15
+**Version:** 2.0
 **Status:** Design baseline
+**v2.0 — full-project update (Main Proposal v3.0):** bug-bounty web recon is the first workload; recon runs under the **RoE** (scope + authorized window + budgets + program rules) and the **noise governor** (§6.1); all tools run in the **sandbox network behind an egress allowlist** (§6, §8); recon writes the **asset graph and the exploration graph** with anchors (§7.7); web findings carry **captured evidence** from the recording proxy (§5.8); the concrete **web tool set** per wave (§7.1); **CISA KEV** as a critical-escalation trigger (§7.5); every recon capability passes the **maturity gates** (Main Proposal §3.4) before live use; build sequencing re-mapped onto the program phases P0–P5 (§10).
 **v1.15 — knowledge-layer wiring:** added the “recon owns no knowledge stores of its own” clarifier (§5.2) and pointed graph reads/writes at the **Knowledge-Architecture Blueprint** (§3 scope model, §7 recon’s read/write contract; the node schema stays Copilot §6).
 **v1.1 added:** the concrete recon processing pipeline — deterministic normalization, the two-tier interpreter/reasoner split, and the learning-doc contract (§5.1–5.4).
 **v1.2 added:** a non-LLM noise-filter stage between Normalize and Interpret (§5.5), adapting BIFAI-NET's compute-proportional scorer (C5), density, and calibration ideas.
@@ -35,6 +36,8 @@ It is deliberately **not** a full-chain auto-pentest. The autonomous phase is fe
 
 **Authorized use only.** Recon that expands automatically can wander out of scope faster than any other phase, so scope-gating the expansion loop (§6) is the single most important control in this system.
 
+**First workload: bug-bounty web recon.** The operator's daily work is bug bounty first and paid pentests second, so the **web** and **OSINT** modules are built and gated first (phase P1), **network** and **AD** next (P3), and cloud / apps / hardware later (P5). Every module passes its practice gate on the labeled practice box set before it runs on a live program (Main Proposal §3.4).
+
 ---
 
 ## 2. Relationship to the Pentest Copilot (the unified session)
@@ -61,6 +64,8 @@ The Engine and the Copilot are one *experience* and two *components*.
 | Tooling | Aggressive (masscan, full nuclei, brute content discovery) | Quiet equivalents (slow nmap, targeted probes, passive-heavy) |
 | Pace | As fast as the target tolerates | Low-and-slow, jittered |
 | Surface touched | Everything in scope | Only what is strictly needed |
+
+**Pacing in both modes comes from the noise governor (§6.1).** White mode uses the `balanced` or `aggressive` profile, capped by the program's published rate limit; Red mode uses `quiet` plus the stealth rules below. One mechanism, different settings.
 
 **Red-stealth is a policy layer over the identical modules**, not a separate engine. It applies: passive-first / active-minimal, rate-limiting + timing jitter, source rotation / proxying, quiet tool selection, detection-signature avoidance (no known-bad user agents, no aggressive scan patterns), and scope-minimal touching. The mode is chosen at session start and governs every module's behavior through one shared policy object.
 
@@ -121,6 +126,7 @@ A model that free-writes shell commands from memory is a liability: its tool-syn
 - **Output → normalizer** — the parser turning the tool's *structured* output (XML/JSON) into the common finding schema (§5.1).
 - **Scope discipline (closes a gate-bypass).** The workbench **resolves any hostname to an IP itself, re-checks that IP against scope, and passes the *IP* to the tool** — never a hostname the tool would resolve on its own. Otherwise a tool's internal DNS could reach an IP the scope gate never saw (§6). Scope's fail-closed guarantee only holds if tools never do their own resolution on a gated target.
 - **Version & health** — how to check the installed version, plus install/upgrade commands.
+- **RoE rendering** — how the RoE maps onto the tool's own flags: the noise-governor profile becomes rate/concurrency flags (e.g. `-rl`, `-c`, `--max-rate`), program rules become excluded paths and required headers (e.g. a bug-bounty identification header added to every request). The model never sets these; the renderer always does.
 
 **Cross-category cooperation shares facts, not guesses.** A workbench that consumes another's output must not inherit its *classifications*. Concretely: the web workbench does **not** trust the network workbench's service labels to decide what is HTTP — it probes the open ports itself and decides, because a web service on an odd port (or mislabeled by the scanner) would otherwise be silently lost. Workbenches pass *facts* (open ports), not *interpretations* (this port "is" http).
 
@@ -163,7 +169,7 @@ Raw scanner output is not model-friendly — nmap XML, nuclei JSON, BloodHound g
 5. **Interpret** (the analyst seat → *learning doc*) — adds *meaning* to the surviving findings: Foundation-Sec on real work, V4 on practice (§5.2, §5.3).
 6. **Correlate** (reasoner) — consumes the learning docs (never raw data), builds the unified attack-surface graph, dedups, links across domains, and decides **expansion**: what new recon tasks the findings spawn (→ back to Plan).
 7. **Triage** (reasoner) — rank the surface into the prioritized view for the handoff (§7).
-8. **Persist / hand off** — write graph + engagement state (§7, §9).
+8. **Persist / hand off** — write the **asset graph** (what was found), the **exploration graph** (which intent ran, what it yielded — §7.7), the evidence references (§5.8), and the engagement state (§7, §9). Every step also appends a ledger entry (Main Proposal §4).
 
 ### 5.2 Interpret, then reason (digested docs, never raw output)
 
@@ -255,6 +261,15 @@ This is a C-centric design grounded by deterministic A/B extractors: authoritati
 
 Both enrichments land in the learning-doc and flow to the Copilot at handoff, where they become the basis for attack-path brainstorming (Copilot Blueprint §7.8) — reasoning about *viable* paths and *bypasses* with the defenses factored in, which is what turns a vuln list into a plan.
 
+### 5.8 Evidence capture (every finding keeps its receipts)
+
+A finding the operator cannot prove is useless in a bug-bounty submission or a pentest report (Main Proposal Principle 10, learned from ARTEX). So recon keeps the raw proof, not only the parsed fact:
+
+- **Web traffic through a recording proxy.** Web-category tools in the sandbox send HTTP(S) through a local recording proxy (mitmproxy in dump mode, its CA trusted only inside the sandbox). Each exchange is written to the **evidence store**, content-addressed by SHA-256. A `web_endpoint` or web `finding` references the exact exchange(s) by hash.
+- **Tool-output slices.** For non-HTTP tools the evidence is the relevant slice of the structured output (the `<port>` element of nmap XML, the JSON line of a template match), stored by hash; `raw_ref` becomes that hash.
+- **Bounded and redacted.** Bodies above a size cap are truncated with a recorded length; obvious secrets in *responses* (tokens, passwords) are kept — they are evidence — but marked `sensitive` so reports mask them by default.
+- **Evidence is not proof of exploitability.** It proves what was observed. Whether a finding is exploitable remains the operator's call in the Copilot; the retest record (Copilot §7.10) captures the operator's later re-check.
+
 ---
 
 ## 6. The Expansion Loop and Scope Gating (the safety core)
@@ -266,6 +281,20 @@ Automatic expansion is the entire value of the Engine, and also its entire risk:
 - **Reuse the AuthorizationManager** (salvaged from the auto-pentest framework / shared with the Copilot), extended to evaluate scope on *each expansion step*.
 - **Mode-aware pacing.** White mode rate-limits to avoid DoS-ing the target; Red mode rate-limits far harder for stealth.
 - **Bounded expansion (budget, not just scope).** Scope-gating stops the loop going *out of bounds*, but nothing stops it going *infinitely deep within bounds* — the reasoner can keep spawning tasks (subdomain → resolve → scan → find more → …) or loop. So the loop carries an explicit budget: max expansion depth, max tasks per wave, and a total recon time cap. Scope-gating is the *where*; the budget is the *how-much*. Hitting a budget is a graceful stop with a coverage note (§7.4), not a failure.
+- **Two barriers, not one.** `ScopeGate` decides in process; the **sandbox egress allowlist** (generated from the same RoE scope) enforces it again at the network layer, so a tool that follows a redirect or resolves a name itself still cannot reach an out-of-scope host. A packet the allowlist drops is logged as a scope incident and shown to the operator.
+
+### 6.1 The RoE and the noise governor
+
+Every active step is checked against the engagement's **RoE** (Main Proposal §5) before it runs:
+
+| RoE part | Check before an active step | On failure |
+|---|---|---|
+| Scope | `resolve_and_gate` → in-scope IPs only | skip, record `skipped-out-of-scope` |
+| Authorized window | `starts_at ≤ now ≤ ends_at` | pause active recon; passive work continues; alert the operator |
+| Budgets | depth / tasks / wall-clock / tokens left | graceful stop + coverage note |
+| Program rules | path not in `exclude_paths`; technique not in `forbidden` | skip, record the rule that blocked it |
+
+The **noise governor** sits between the Workbench and the network. It keeps a token bucket per target host: `rps`, `burst`, `max_in_flight`, `jitter_ms`, and an adaptive backoff that halves the rate on HTTP 429/503 or connection resets and recovers slowly. It is enforced twice: as rendered tool flags (§4.1 RoE rendering), and at the recording proxy for HTTP traffic, which delays requests that would exceed the bucket. A run of backoffs is also **defensive intel** (§7.4 failure-as-signal). Profiles: `quiet` (Red), `balanced` (default), `aggressive` (labs only — refused on `kind = "real"` unless the program's rules allow it).
 
 ---
 
@@ -281,6 +310,18 @@ Background recon only helps if the copilot has context to start with, so the **o
 | **W1** | Fast active / broad (~minutes) | nmap top-ports, httpx (alive/title/tech), fast resolution | The "general" pass — produces a real working surface. **Copilot activates here.** |
 | **W2** | Deep / targeted (background, long) | full nmap, ffuf/feroxbuster, nuclei, params, JS analysis | Run *only on what W0/W1 flagged interesting*; streams into the live session |
 | **W3** | Exhaustive / continuous (ongoing) | full coverage + re-scan for changes | Brutal completeness + continuous monitoring |
+
+**The concrete web tool set (P1).** Each tool sits behind a web or OSINT Workbench intent; the model names the intent, never the tool:
+
+| Intent | W0 (passive) | W1 (fast active) | W2 (deep, aimed) |
+|---|---|---|---|
+| `enumerate_subdomains(domain)` | subfinder (passive sources), CT logs | — | — |
+| `resolve_hosts(names)` | — | dnsx (A/AAAA/CNAME; feeds `ScopeGate`) | — |
+| `discover_services(host)` | — | nmap top ports | nmap full ports |
+| `probe_web(hosts, ports)` | — | httpx (status, title, tech, TLS) | — |
+| `crawl(urls)` | — | — | katana (JS-aware, depth-bounded) |
+| `discover_content(url, wordlist_size)` | — | — | ffuf (rate from the governor) |
+| `check_known_vulns(urls, severity)` | — | — | nuclei (template tags chosen by the planner, rate from the governor) |
 
 Every wave's findings flow through the per-finding pipeline (§5.1) into the graph, so the copilot always sees *interpreted* surface, not raw output. The loop is **bidirectional** in two ways: the operator **steers** where the deep waves spend effort ("go deep on host X"), and the operator **enriches** the shared model with hands-on findings fed back through the copilot. A confirmed operator fact (a credential, a new asset, a confirmed behavior) **re-activates exactly the recon steps blocked on that missing info** — those are already recorded as unmet preconditions (§5.7) and coverage-ledger gaps (§7.4), so re-activation is a query, not a new checklist — and any newly-opened surface is mapped by this same expansion loop, into the same graph. No separate parallel recon is spawned: enriching the one engine is precise, cheaper on the single GPU, and avoids a merge problem (Copilot Blueprint §7.9). Both channels keep the operator in control of the autonomous engine.
 
@@ -393,7 +434,7 @@ Recon runs dozens of external tools across networks and models — failures are 
 
 ### 7.5 Critical-finding escalation (alert, never auto-act)
 
-Most findings ride the normal stream and wait their turn in triage (§5). But a high-severity finding should not wait — an exposed `.env`, default admin credentials, an unauthenticated admin panel, or a confirmed CVSS ≥ 9 vulnerability should **immediately alert the operator**, jumping the queue ("⚠ exposed admin credentials on host X"). This is break-glass that interrupts the *human*, not the workflow: the engine never auto-acts on the finding (recon is recon-only, and exploitation is the operator's call in the Copilot) — it just surfaces the critical item now instead of an hour from now. Triggers are a CVSS threshold plus a small list of finding types (exposed credentials/secrets, sensitive files, unauthenticated admin surfaces).
+Most findings ride the normal stream and wait their turn in triage (§5). But a high-severity finding should not wait — an exposed `.env`, default admin credentials, an unauthenticated admin panel, or a confirmed CVSS ≥ 9 vulnerability should **immediately alert the operator**, jumping the queue ("⚠ exposed admin credentials on host X"). This is break-glass that interrupts the *human*, not the workflow: the engine never auto-acts on the finding (recon is recon-only, and exploitation is the operator's call in the Copilot) — it just surfaces the critical item now instead of an hour from now. Triggers are a CVSS threshold, **membership in the CISA KEV catalog** (a CVE known to be exploited in the wild, matched deterministically against observed product/version), plus a small list of finding types (exposed credentials/secrets, sensitive files, unauthenticated admin surfaces).
 
 To keep the alert channel meaningful, **non-critical notifications are batched** (grouped tool-doctor notes, coverage gaps, routine findings) so escalations stand out rather than drowning in a stream of low-priority pings.
 
@@ -416,11 +457,23 @@ Recon's execution history is structured as a **local, Git-like commit DAG** — 
 
 **Deliberately excluded (the local-only slice).** No consensus / proof-of-work (single writer). No distributed collaboration — no remotes, push/pull, or cross-clone merge-conflict resolution. This is a *local* Git-like history: the DAG, content-addressing, hash-chaining for tamper-evidence, and branching — nothing from the distributed layer.
 
+### 7.7 What recon writes into the exploration graph
+
+The asset graph says *what exists*; the **exploration graph** (Knowledge-Architecture Blueprint §3.1) says *what recon tried and why*. Recon writes it as it runs:
+
+- **`goal`** — one per wave or per steering directive ("map the web surface of `*.acme.com`", "go deep on `api.acme.com`").
+- **`intent`** — one per Workbench call: the intent name, its typed parameters, the RoE verdict, and the outcome class (ok / transient / permanent / empty / skipped-by-rule). `goal —spawns→ intent`.
+- **`fact`** — each normalized finding the intent produced. `intent —yields→ fact`. A fact that leads the planner to a new intent gets `fact —derived_from← intent'`, which is the expansion lineage.
+- **Anchors** — every intent and fact is anchored to the asset(s) it touched (`exploration_anchor(node_id, asset_id)`).
+
+This replaces guesswork in three places: the **coverage ledger** (§7.4) becomes a query over intents and their outcomes; **re-recon** (§7.6) finds the blocked intents directly; and the Copilot sees, per asset, which intents already ran — so it does not suggest a scan that already happened. The sprint-blocks of §7.6 group these intents by sprint; the exploration graph is the content, the sprint DAG is its timeline.
+
 ---
 
 ## 8. Runtime and Hardware
 
 - **Hermes fit.** Recon runs as a Hermes subagent / opening phase — which matches Hermes's subagent model (isolated context, results fed to the main agent) — populating the graph and engagement state before the main copilot loop takes over. Long recon runs asynchronously (Hermes cron/subagent).
+- **Sandbox network.** The sandbox container joins a dedicated Docker network (`saltpilot-sandbox`) whose only egress is the RoE allowlist (§6); the recording proxy runs on that network; the Saltpilot stores and the model server are **not** reachable from it. Tool output reaches the backend only through the Workbench's captured stdout/files.
 - **Hardware (RTX 3060 12GB / Ryzen 7 7700 / 32GB / Pop!_OS).** All scanners run inside the Docker sandbox (Copilot §13.2), never on the host — and on CPU / network, **not the GPU**. The local models (broker, analyst, offense) load **one at a time** on the GPU; on real work the analyst reasoner is local, on practice it is the cloud teacher (Copilot §4). GPU tenancy is scheduled by the arbiter (§8.1).
 
 ### 8.1 Resource sharing on one box — the HardwareArbiter
@@ -452,7 +505,7 @@ Recon runs *continuously*, so it carries most of the marathon-hardening load (Ma
 - **Mandatory child-reaping** — spawned processes are reaped on exit; no zombie accumulation over 24h.
 - **FD / process budget with backpressure** — a ceiling on concurrent tool processes and open descriptors; when near it, recon **queues** new scans instead of spawning into exhaustion (so "recon goes quiet" from FD starvation cannot happen — it slows and drains instead).
 
-**Checkpoint / resume (recon side).** On a cadence and at safe points (sprint-block boundaries), the Custodian writes a compact recovery point: the graph snapshot, in-flight sprint status, the coverage ledger, and scope/mode. Resume reloads it and **re-runs the incomplete idempotent sprints** — which §7.6 already makes safe (idempotent tasks refresh forward; the graph never rolls back). **Pause** is a checkpoint plus a graceful quiesce (let running scans finish or checkpoint their partial state, then stop spawning); **resume** reloads and re-attaches. This is what lets one engagement span several marathons. (The operator-facing pause/handoff UX is TUI §5.9.)
+**Checkpoint / resume (recon side).** On a cadence and at safe points (sprint-block boundaries), the Custodian writes a compact recovery point: the graph snapshot, in-flight sprint status, the coverage ledger, and scope/mode. Resume reloads it and **re-runs the incomplete idempotent sprints** — which §7.6 already makes safe (idempotent tasks refresh forward; the graph never rolls back). **Pause** is a checkpoint plus a graceful quiesce (let running scans finish or checkpoint their partial state, then stop spawning); **resume** reloads and re-attaches. This is what lets one engagement span several marathons. (The operator-facing pause/handoff UX is TUI §6.)
 
 **Steady-state data hygiene (recon-owned parts):**
 
@@ -469,7 +522,7 @@ Recon runs *continuously*, so it carries most of the marathon-hardening load (Ma
 - **Re-recon trigger coalescing.** Enrichment and change-detection can fire re-recon sprints faster than they complete; overlapping/duplicate triggers are debounced and merged so an active operator can't build an unbounded backlog.
 - **VRAM-swap hygiene.** Between on-demand model swaps (§8.1), explicit VRAM cleanup plus a periodic CUDA-context health check; a fragmented or bad context triggers a clean model-runner reset (via the Supervisor) rather than accumulating failures over hundreds of swaps.
 
-Together these take Tier-1 accumulation/subprocess/resume and Tier-2 store/stale/filter issues to near-none, and drive the recon-side Tier-3 (saturation, swap hygiene) low. What they can't do: lower the reasoner's hallucination *rate* (contained on the copilot side by the write-back gate, Copilot §4.4) or make a consumer GPU immune to sustained thermal load (pacing, TUI §5.9).
+Together these take Tier-1 accumulation/subprocess/resume and Tier-2 store/stale/filter issues to near-none, and drive the recon-side Tier-3 (saturation, swap hygiene) low. What they can't do: lower the reasoner's hallucination *rate* (contained on the copilot side by the write-back gate, Copilot §4.4) or make a consumer GPU immune to sustained thermal load (pacing, TUI §6).
 
 ---
 
@@ -492,12 +545,15 @@ This is a provider-agnostic, typed boundary — the same discipline as the Copil
 
 ## 10. Build Sequencing
 
-1. **P0 — Core loop + one module + White mode.** Orchestrator, the scope-gated expansion loop (§6), the common schema (§9), and one domain module (Web, wrapping existing tools), loud.
-2. **P1 — Breadth.** Add Cloud, Network/host, and OSINT modules.
-3. **P2 — Intelligence layer.** Cross-domain correlation and triage/prioritization (§5).
-4. **P3 — The handoff.** Seed the Copilot's engagement state and graph; the streaming/continuous-monitoring model (§7).
-5. **P4 — Red-stealth.** Add the stealth policy layer over the working White system (§3).
-6. **P5 — Remaining domains.** Apps (mobile/binary), OS/AD, then hardware/IoT/RF as appetite allows.
+Recon's build follows the program phases (Main Proposal §9; milestones in `specs/tasks.md`). The v1 slice already delivered the core loop with the network (nmap) and web (httpx) workbenches, the scope gate, normalization, and CVE-validated interpretation.
+
+| Program phase | Recon work |
+|---|---|
+| **P0** | Run the v1 loop on real models on the reference box; real CVE data (OSV/NVD + KEV); recon writes to schema v2 (asset graph + exploration graph); every tool run appended to the ledger. |
+| **P1** | RoE + noise governor (§6.1); sandbox network + egress allowlist; the OSINT + web tool set (§7.1) with waves W0–W2; noise filter v1 (dedup + rules + density scoring, §5.5 steps 1–2 and 4); evidence capture (§5.8); critical escalation incl. KEV (§7.5); exploration-graph writes (§7.7); coverage ledger. |
+| **P2** | Exploitability + defensive-posture enrichment and exploit candidates with conditions (§5.7); steering and enrichment-triggered re-recon (§7.1, §7.6). |
+| **P3** | Network depth + the OS/AD module (BloodHound CE collection, SMB/LDAP/Kerberos enumeration); the anomaly scorer (§5.5 step 3); checkpoint/resume (§8.2). |
+| **P5** | Cloud and apps modules; Red-stealth policy layer (§3); W3 continuous monitoring with saturation backoff; the rest of the long-haul layer (§8.2); hardware/IoT as appetite allows. |
 
 ---
 

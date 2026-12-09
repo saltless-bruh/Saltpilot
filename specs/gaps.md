@@ -1,160 +1,95 @@
-# Saltpilot — Gaps Ledger
+# Saltpilot — Gaps Ledger (v2)
 
-**The rule this file enforces:** it is **0 or 1**. Code is either *actually implemented and proven*
-(1), or it is a **declared gap** (0) tracked here. No placeholder, no look-pretty, no "there to fill
-space." Nothing lives in between — if it isn't real, it's a line item below.
+**The rule this file enforces:** it is **0 or 1**. Something is either *implemented and proven* (1), or it is a **declared gap** (0) listed here. No placeholder, no "looks done." If it is not real, it is a line below.
 
-This is the single source of truth for what is *not* done or *not* proven in the current codebase —
-by **code**, **logic**, or **design**. It uses a task-list ticking system:
+- `[ ]` = open gap · `[x]` = closed, with the evidence written inline (test id, measured number, gate result, commit).
+- New gap found mid-work → add it here at once with an ID.
+- v1's ledger (with its "what is a real 1" table and closed items) is archived in `specs/archive/v1-thin-slice/gaps.md`. Open v1 items are carried below with their original IDs.
 
-- `[ ]` = **open gap** (a real 0 — limitation, hole, or unproven claim in the shipped code)
-- `[x]` = **closed** (now a real 1 — implemented *and* proven; add the evidence inline)
-
-Deferred-by-design v1-out-of-scope features are listed **separately at the bottom** so planned
-future work is never confused with a hole in what we shipped.
-
-*Last audited: 2026-07-29, against tip `d6b8397`. Suite: 123 passed, 1 skipped. Live spine drive
-(real nmap+httpx + grounding guard) passed out-of-pytest.*
+*Opened: 2026-12-09, with the v2 specs. Code baseline: v1 slice (123 passed, 1 skipped at the v1 audit; not re-run for this spec change).*
 
 ---
 
-## What is a real 1 today (proven, not claimed)
+## 1. Execution capabilities — now designed (Execution & Autonomy Blueprint)
 
-These are **functioning**, with evidence — do not re-open them without a reason:
+These two areas were operator-owned and undesigned in v2. They are now designed in **`blueprints/05_EXEC_AUTO.md`**, behind every guardrail in P0–P3 (RoE, scope fail-closed, sandbox, egress allowlist, ledger, maturity gates). Both add gates; neither removes one. They stay **open** here until their own practice gates pass — a design is not a `1`.
 
-| Capability | Evidence (this audit) |
-|---|---|
-| Scope gate (fail-closed, resolve→pin IPs) | `tests/test_scope.py`; hostname→out-of-scope-IP rejected |
-| Recon: **real nmap + real PD httpx**, fed tool-to-tool | live drive found port 43549, httpx enriched status 200 + title; `tests/test_recon_live.py` (2 passed, 29s) |
-| Normalize / dedup / **idempotent** persistence | live re-run added **zero** net-new rows (3 assets / 2 findings both runs) |
-| SQLite graph (WAL, null-safe upserts) | `tests/test_store.py`, `test_recon_persist.py` |
-| CVE **validator** (drops fabricated/injected) | `tests/test_cve_validator.py`, `test_interpret.py` |
-| **Grounding guard** (invented → `[unverified:]`) | live drive neutralized `10.66.66.66` / `3306` / `CVE-2021-99999`; `tests/test_ground_guard.py` |
-| 4 MCP servers wired into Hermes | `hermes mcp list` shows scope/graph/recon/copilot all `✓ enabled` |
-| Degrade-without-crash paths | `tests/test_e2e.py` (tool dies / model down → still persists + answers) |
+- [ ] **G-EXEC** *(designed: blueprint 05 · slot: P2 · gate: practice→live)* — **Command execution by Saltpilot against a target.** Saltpilot runs an offensive command in the sandbox, but only after the operator confirms the exact rendered argv (per-command, no batch, no auto-approve). **Close:** `exec.run` passes its practice gate and the operator promotes it (new task, P2).
+- [ ] **G-AUTO** *(designed: blueprint 05 · slot: P4 · gate: practice-only)* — **Autonomy beyond reconnaissance.** On practice targets only, an operator-armed, budget-bounded loop may chain exploit actions to a definition-of-done. A code check on `engagement.kind` refuses it off practice; there is no live gate — it can never be promoted to real. **Close:** `auto.exploit` passes its practice gate (new task, P4).
 
-The **deterministic spine is a 1.** The gaps below are concentrated in the **model-dependent half**
-(never run against real weights here) and in **breadth** (coverage, retrieval, deferred scope).
+The design is grounded in the peer projects (blueprint 05 §2): the interception gate (allow/deny/**ask**, deterministic risk score, compound-argv parsing, fail-closed) is from **ARTEX**; mandatory time bounds and output/arg caps are from **PentAGI**; tiered approval, interrupts, and the registration/execution split are from **Decepticon**.
+
+- [x] **G-EXEC-SPEC** *(dependent layer)* — Propagated 2026-12-09: `requirements.md` R35 + section H; `design.md` component §14, MCP `saltpilot-exec`, testing item 12; `tasks.md` Milestone P2.4 + P2 gate; Main Proposal §3.5/§8/§9. The dependent-layer files are now consistent with blueprint 05.
+- [x] **G-AUTO-SPEC** *(dependent layer)* — Propagated 2026-12-09: `requirements.md` R36 + validation P4 row; `design.md` component §15, MCP `saltpilot-auto`, testing item 13; `tasks.md` Phase P4 (Milestones P4.1–P4.3, practice gate, no live gate); Main Proposal §3.5/§9.
+
+> **Design-vs-build note.** A blueprint is a design, not a `1`. The spec files are now consistent (G-EXEC-SPEC / G-AUTO-SPEC closed), but **G-EXEC and G-AUTO stay open** — they close only when `exec.run` / `auto.exploit` are built and pass their practice gates.
 
 ---
 
-## Open gaps (0 → to close)
+## 2. Carried from v1 (open)
 
-### A. Reference-box — needs the real model / real GPU (cannot close in a CPU container)
+### Reference box
+- [ ] **G-RB1** *(blocker for the P0 practice gate)* — Interpretation quality never measured with the real `Foundation-Sec-8B`. **Close:** `tasks.md` P0.4.4 — N/M/K on the practice set, recorded in `docs/VALIDATION.md`.
+- [ ] **G-RB2** — Peak VRAM never measured on the 3060. **Close:** P0.1.3.
+- [ ] **G-RB3** *(high)* — No model server was running where v1 was built, so the intelligence half produced nothing there. **Close:** P0.1.1 + P0.5.1 (provisioning + health check).
+- [ ] **G-RB4** *(low)* — The DeepSeek V4 practice path never hit the real API. **Close:** P0.1.4.
 
-- [ ] **G-RB1** *(reference-box · blocker for Checkpoint 5)* — **Interpretation quality is unmeasured
-  against the real `Foundation-Sec-8B`.** The interpret→validate→persist machinery is proven, but
-  only with a *stub* transport. The objective bar (≥N of M services, ≤K false CVEs) has never been
-  scored on a labeled host. **Impact:** we do not actually know the local model is good enough — the
-  central go/no-go of v1. **Close:** on the reference box, set `SALTPILOT_EVAL_MODEL_URL`, fill
-  `expected_cves` + confirm N/M/K in `tests/regression/eval_set.json`, run
-  `test_interpretation_quality_regression`, record the number in `docs/VALIDATION.md` (goal b).
+### CVE validation
+- [ ] **G-CVE1** *(high)* — The CVE source is a 5-entry seed. **Close:** P0.2.1 (OSV/NVD mirror).
+- [ ] **G-CVE2** *(medium)* — Version-range matching under-exercised. **Close:** P0.2.2.
+- [ ] **G-CVE3** *(low)* — A misconfigured source silently drops all CVEs. **Close:** P0.2.4.
 
-- [ ] **G-RB2** *(reference-box)* — **Peak VRAM never physically measured.** Single-tenant residency
-  *logic* is proven; the actual "one ~5 GB model within 12 GB, no co-residency" watch on the RTX
-  3060 has not happened. **Close:** load each local model in turn on the box, watch `nvidia-smi`,
-  record peak in `docs/VALIDATION.md` (goal e).
+### Retrieval and guard
+- [ ] **G-Q1** *(medium)* — `facts_for_query` is a keyword filter, not semantic retrieval. **Close:** P2.1.1 (broker) + P2.1.3 (hybrid RAG), measured on real questions.
+- [ ] **G-Q2** *(medium)* — The grounding guard checks invented *entities*, not invented *claims*. P2.1.2 widens entity types; claim-level checking stays open. **Close:** a claim-attribution check (each sentence tied to a cited fact) — not yet scheduled.
 
-- [ ] **G-RB3** *(runtime · high)* — **No model server runs in this container, so the intelligence
-  half produces nothing here.** `localhost:11434` is down, cloud egress blocked, no ollama process.
-  Recon/scope/graph/CVE/guard all run; **interpretation fails per-host (best-effort) and `ask`
-  degrades to no-reasoner.** Even Hermes' own tool-calling loop needs the model up. **Impact:** the
-  end-to-end agent is only fully alive once a brain is attached. **Close:** serve
-  `foundation-sec-8b` (+ the local reasoner) via Ollama on the box; this is the cloud→local switch
-  in `SESSION_COMPACT.md` §7.
+### Confidence signal
+- [ ] **G-C1** *(low)* — `confidence` on findings is not calibrated (httpx hardcodes 0.9). It never gates anything; it must not be read as a probability. **Close:** derive from evidence strength or rename the field.
 
-- [ ] **G-RB4** *(reference-box · low)* — **Cloud teacher path (DeepSeek, `practice`) never hit the
-  real API** (egress blocked). Only stub-proven, incl. the cloud→local fallback. **Close:** one
-  `practice`-engagement run against the real endpoint on a networked box; confirm fallback records
-  who answered.
+### Interface and operability
+- [ ] **G-I1** *(low)* — No standalone `saltpilot` CLI; everything runs through Hermes. v2 keeps this by design (the classic `hermes` CLI is the fallback surface). **Close:** add a thin console entrypoint only if a non-Hermes use appears; otherwise close as intentional.
+- [ ] **G-I2** *(medium)* — Setup has no model provisioning or health check. **Close:** P0.5.1.
 
-### B. CVE validation coverage — code/data (partially closeable now)
-
-- [ ] **G-CVE1** *(data · high)* — **The CVE "database" is a 5-entry seed** (3 real: Heartbleed /
-  Shellshock / Log4Shell + 2 synthetic), **product-level only (versions null).** The real
-  `nvd_local` full mirror is reference-box. **Impact:** on this machine the validator drops nearly
-  every real-world CVE as `NOT_FOUND` (safe, but heavy false-negatives), and it silently means
-  "validated" ≈ "one of five." **Close:** seed a real NVD/OSV mirror on the box; point
-  `SALTPILOT_CVE_DB` / `nvd_local` at it; re-run interpretation over a labeled host.
-
-- [ ] **G-CVE2** *(logic · medium)* — **Version-range matching is under-exercised.** The
-  token-product + version logic exists but only one synthetic versioned entry tests it; real CPE /
-  semver-range behavior is unproven. **Impact:** version-specific CVEs (the common case) may
-  mis-match against real data. **Close:** add real versioned CVEs to the mirror and extend
-  `test_cve_validator.py` with real version-range cases.
-
-- [ ] **G-CVE3** *(logic · low)* — **Misconfigured CVE source fails to an empty source that drops
-  ALL CVEs.** Fail-safe is correct (drop, don't fabricate) but a bad `nvd_local` path yields zero
-  CVEs *silently*. **Close:** log a loud warning when the resolved CVE source is empty/unreadable so
-  a misconfig isn't mistaken for "no CVEs found."
-
-### C. Retrieval & guard — logic (deliberately naive in v1)
-
-- [ ] **G-Q1** *(logic · medium)* — **`facts_for_query` is a naive keyword/stopword filter, not
-  semantic/RAG retrieval.** A broad question returns *all* facts; a differently-phrased specific
-  question can miss facts. **Impact:** answer quality/completeness is retrieval-limited and unproven
-  on real question sets. **Close:** the "RAG retrieval" post-slice step — only if v1's naive
-  retrieval proves too weak; validate retrieval quality on real questions first.
-
-- [ ] **G-Q2** *(logic · medium)* — **The grounding guard checks invented *entities* (IPs, hosts,
-  ports, CVEs), not invented *claims*.** A false assertion that reuses only real entities (e.g. a
-  wrong statement about a real host) passes the guard. Unusual hostname formats may also slip the
-  regex. **Impact:** grounding is entity-level, not semantic — narrower than "everything is true."
-  **Close:** add claim-level grounding (fact-attributed sentence checking) in a later slice; for now
-  documented as a known boundary.
-
-### D. Confidence signal — code (decorative-by-design)
-
-- [ ] **G-C1** *(code · low)* — **`confidence` on findings is not a calibrated signal.** httpx
-  hardcodes `0.9`; nmap uses `0.5` or nmap's own `conf/10`. It is non-gating by design (Copilot
-  §4.4), but as written it is essentially **decorative** and must never be read as a real
-  probability. **Close:** either derive it from real evidence strength, or rename/annotate it so no
-  consumer treats it as calibrated. (Acceptable to leave open in v1 — flagged so it isn't trusted.)
-
-### E. Interface & operability — integration
-
-- [ ] **G-I1** *(design · low)* — **No standalone `saltpilot` CLI.** `tasks.md`'s "`saltpilot recon`
-  / `saltpilot ask`" are realized **only** as MCP tools driven through Hermes (entrypoints are the 4
-  `*-mcp` servers). Correct for the on-Hermes design, but there is no direct binary for a
-  non-Hermes operator. **Close:** add a thin `saltpilot` console entrypoint if a standalone CLI is
-  wanted; otherwise mark as intentional and update the task language.
-
-- [ ] **G-I2** *(integration · medium)* — **Setup has no model-server provisioning or health
-  check.** `scripts/setup_hermes.sh` wires servers + points the model at `localhost:11434`, but does
-  not start/verify a model. If the model is down, the whole agent loop is dead (see G-RB3) with no
-  early signal. **Close:** add a preflight to `setup_hermes.sh` that checks the model endpoint and
-  fails loudly with the fix.
-
-### F. Recon breadth — coverage
-
-- [ ] **G-R1** *(design · medium)* — **Only localhost has ever been scanned.** No real remote
-  authorized target → latency, rate-limits, and hostile/odd banners at scale are unproven. **Close:**
-  run against an authorized remote lab host on the reference box (`SESSION_COMPACT.md` §7.5).
+### Recon breadth
+- [ ] **G-R1** *(medium)* — Only localhost has ever been scanned. **Close:** P1 practice gate on remote practice targets.
 
 ---
 
-## Deferred by design — NOT v1 gaps (planned "after the slice")
+## 3. New with v2 (open until their task closes them)
 
-These are **intentionally unbuilt** in v1 (see `specs/tasks.md` → "After the slice"). Listed for
-completeness; they are *scope*, not *holes*. Ticking here means "started as its own validated
-slice," not "should have been in v1."
+### Frontend — the P0 widget spike (TUI Blueprint §8)
+- [ ] **G-W1** — A TypeScript-compiled `.mjs` widget loads in the pinned Hermes TUI. (P0.6.1)
+- [ ] **G-W2** — `node:fs` / `node:net` imports work inside a widget; state channel chosen. (P0.6.2)
+- [ ] **G-W3** — A 44-column `top-right` rail is readable at 120 and 110 columns. (P0.6.3)
+- [ ] **G-W4** — Rail updates within 1 s; shows `stale` on a dead backend, then recovers. (P0.6.3)
+- [ ] **G-W5** — A widget can open another widget on a state change (needed for the alerts card). (P0.6.4)
+- [ ] **G-W6** — The Saltpilot skill can expose slash commands, and a modal can place text into the composer (needed for `/engage`). (P0.6.4)
 
-- [ ] **D-1** More recon domains/tools (subfinder, katana, nuclei) — each = one `ToolAdapter` + parser tests.
-- [ ] **D-2** Typed graph (node/edge + preconditions) + exploit-candidates-with-conditions.
-- [ ] **D-3** Enrichment loop (operator finding → confirm → write-back → re-derive).
-- [ ] **D-4** Offense model + attack-path planning (advisory).
-- [ ] **D-5** Rust TUI + MCP boundary as a client.
-- [ ] **D-6** Long-haul layer (Custodian/tiering, Supervisor, saturation, checkpoint/resume, digests).
+### Guardrails
+- [ ] **G-NET1** — Unknown whether Hermes's Docker egress proxy can enforce a *destination allowlist*; else Saltpilot adds nftables rules on the sandbox bridge. (P1.2.1)
+- [ ] **G-NET2** — DNS inside the sandbox: resolvers must be allowlisted without letting DNS become an exfiltration or scope-bypass channel (e.g. resolve only through a Saltpilot-controlled resolver that logs queries). Design detail open. (P1.2.2)
+- [ ] **G-RoE1** — Program rules come from free-text program pages; turning them into `exclude_paths` / `forbidden_intents` is manual. A misread rule is a real-world risk. **Mitigation now:** the `/engage` form shows the parsed rules for operator review. **Close:** decide whether any assistance (model-proposed, operator-confirmed) is worth it.
 
-Each follows the same discipline: small spec → build → **validate the claim** → only then expand.
+### Data and evidence
+- [ ] **G-EV1** — Evidence capture covers HTTP(S) through the proxy only. Non-HTTP evidence is a tool-output slice; screenshots are not designed. (P1.4.2 for HTTP; screenshots unscheduled.)
+- [ ] **G-EV2** — Tools that pin certificates or ignore proxy variables will bypass the recording proxy (their traffic is still limited by the allowlist, but not captured). Each web adapter's self-test must assert capture. (P1.3.2)
+- [ ] **G-LED1** — Ledger growth over a long engagement is unmeasured; `ledger_blob` dedup assumed to be enough. (Measure in P3; tiering in P5.)
+
+### Gates
+- [ ] **G-GATE1** — The practice box set starts with 3 targets; bars may be too easy or too narrow to predict live behaviour. Grow it each phase; record when a live session surprises the gate.
+- [ ] **G-GATE2** — Legal use of practice targets: retired HTB machines and own lab VMs only; active HTB/CTF targets only within their platform rules. The practice set records the source and allowed-use note per target.
+
+---
+
+## 4. Deferred by design (scope, not holes)
+
+Planned in `tasks.md` P5 or later; listed so they are never mistaken for gaps in shipped work:
+cloud and apps modules · Red-stealth layer · W3 monitoring + saturation · Custodian / Supervisor / tiering · general-scope distillation and curation · RAG upgrades beyond hybrid v1 · hardware/IoT recon.
 
 ---
 
 ## How to work this ledger
 
-1. When you close a gap: flip `[ ]`→`[x]`, append the **evidence** (test id / measured number /
-   commit) inline — same bar as the "real 1" table above. No tick without proof.
-2. New gap discovered mid-work → add it here immediately with an ID, don't leave it implicit.
-3. The **reference-box block (A) + G-CVE1 + G-R1** are the ones the planned local IRL test closes —
-   they are the reason for the cloud→local switch, tracked in `docs/VALIDATION.md` and
-   `specs/SESSION_COMPACT.md` §7.
+1. Close a gap: flip `[ ]` → `[x]` and append the evidence inline. No tick without proof.
+2. Each phase's practice gate cannot pass while a gap tagged for that phase is open, unless the gap is recorded in `docs/VALIDATION.md` as a finding with a decision.
+3. G-EXEC and G-AUTO close only when the operator's own design exists, has its own spec, and passes its own practice gate.

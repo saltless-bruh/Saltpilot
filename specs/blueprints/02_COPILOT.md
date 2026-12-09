@@ -2,8 +2,9 @@
 
 **Part of:** Saltpilot. The **Main Proposal** is the source of truth for the program-level view, the integration with the Auto-Recon Engine, and shared infrastructure; the **Knowledge-Architecture Blueprint** owns the knowledge layer (stores, scope model, retrieval, the five flows). This blueprint details one of Saltpilot's two features — the human-driven Copilot (depth).
 
-**Version:** 1.14
+**Version:** 2.0
 **Status:** Design baseline
+**v2.0 — full-project update (Main Proposal v3.0):** positioning against five peer projects (§2.1); Hermes version pin + contract test (§3); **retest records** (§7.10) and **reports** for bug bounty and pentests (§7.11), both built on the evidence store; evaluation rebuilt around the **labeled practice box set**, the **maturity gates**, and **per-role model tests** (§13.5); observability moved onto the **decision ledger** (§13.6); CISA KEV as a data source (§12.4); build sequencing re-mapped onto program phases P0–P5 (§14). The Copilot **stays advisory — it prepares commands**; actually running them (G-EXEC) and autonomy beyond recon (G-AUTO) are separate capabilities designed in the Execution & Autonomy Blueprint (`05_EXEC_AUTO.md`), behind an interception gate and the practice-only fence.
 **v1.14 — knowledge-layer wiring:** §5, §12.3, and §6 now defer to the new **Knowledge-Architecture Blueprint** for the store/scope model, retrieval, and the five flows (the Copilot keeps the node schema §6 and its own retrieval loop §7); dropped a stale “v2.5.0 proposal” cross-reference.
 **v1.1 added:** negative-knowledge capture (§6, §7), graph curation (§13), copilot self-security (§13), engagement scope isolation (§11), bootstrapping / durability / evaluation (§13), and a concrete reference deployment (§4.2).
 **v1.2 added:** anti-laziness mechanisms for small models (§4.3), long-engagement state continuity (§5.1), and realistic limits (§13.7).
@@ -128,9 +129,10 @@ This is a deliberate inversion of the auto-pentest design center. The auto-pente
 - Reasoning from known techniques toward a new solution when conditions differ.
 - Scouting the internet for techniques the operator's knowledge base does not yet contain.
 - Accumulating durable, structured domain knowledge across engagements.
+- Turning evidence into deliverables: **retest records** and **reports** for bug-bounty submissions and pentest clients (§7.10, §7.11).
 
-**Out of scope (belongs to the sibling auto-pentest project)**
-- Autonomous multi-step execution loops.
+**Out of scope (not designed in this blueprint)**
+- Command execution by Saltpilot against a target (**G-EXEC**, P2) and autonomy beyond reconnaissance (**G-AUTO**, P4, practice only) — designed in the Execution & Autonomy Blueprint (`05_EXEC_AUTO.md`), not in the Copilot. The Copilot prepares commands; G-EXEC runs them behind the interception gate.
 - Self-directed replanning, loop detection, emergency-intervention protocols.
 - Acting on a target without an explicit operator action.
 
@@ -186,6 +188,20 @@ The Copilot is not competing on surface area — staying small *is* the strategy
 
 **Complementary use.** The two are not mutually exclusive: PentAGI can run autonomous recon *breadth* when wanted, while the Copilot drives human-led *depth*. They occupy different niches by design.
 
+### 2.2 The wider field (v2.0 comparison) and what was adopted
+
+A December 2026 comparison against five open-source projects informed v2.0. Saltpilot is a personal tool, so only lessons that improve daily work were adopted; features that exist to market a product were left out.
+
+| Project | What it is | Adopted into Saltpilot | Not adopted (and why) |
+|---|---|---|---|
+| **PentAGI** | Autonomous multi-agent pentest platform (Go/React, pgvector, Neo4j) | Per-role model tests (`ctester` idea → §13.5); LLM-call tracing (→ the decision ledger, §13.6); chain summarization (§5.1) | Heavy observability stack, many providers, web UI — a solo local tool does not need them |
+| **ARTEX** | Planner/worker autonomous pentest with evidence-bound findings | Asset graph + exploration graph with anchors (Knowledge §3.1); evidence capture by recording proxy (Auto-Recon §5.8); noise governor + budgets (Auto-Recon §6.1); egress guard idea (Main §5); retest *status* vocabulary (§7.10) | Multi-provider worker rotation; team features |
+| **Decepticon** | Autonomous red-team agent (LangGraph, Kali sandbox) | Two-network sandbox isolation (Main §5); RoE as a machine-checked file with an authorized window; scanner-artifact ingest into the graph | Public benchmark leaderboard — Saltpilot measures privately on its own practice set |
+| **AiSOC** | Defensive SOC platform | Replayable decision ledger (§13.6); an honest "what actually works" audit discipline (already Saltpilot's `gaps.md`); CISA KEV feed on by default (§12.4) | Signed evidence bundles — a hash chain is enough for one operator |
+| **0security** | Code / AI-app security scanner | Label model-only leads as *not verified* (the grounding guard and quarantine already do this; reports carry the label, §7.11) | CI integrations, enterprise policy distribution |
+
+Saltpilot's own differentiators stay: precondition-indexed knowledge with negative knowledge (§6), deterministic validation after every model claim (CVE validator, grounding guard), a single consumer GPU with no cloud on real work, and the human-driven depth loop.
+
 ---
 
 ## 3. Foundation: Hermes Agent as the Runtime
@@ -200,7 +216,7 @@ The Copilot does not rebuild an agent harness. It rides Hermes Agent (Nous Resea
 - Subagents and sandboxing (local, Docker, SSH).
 
 **Caveats, treated as engineering constraints:**
-- The Hermes *agent product* is young (public release early 2026). Treat the runtime as new software: pin versions, expect churn, isolate dependence behind the MCP boundary so a Hermes change does not ripple into the knowledge layer.
+- The Hermes *agent product* is young (public release early 2026). Treat the runtime as new software: pin one version, expect churn, isolate dependence behind the MCP boundary so a Hermes change does not ripple into the knowledge layer, and gate every upgrade on the **Hermes contract test** (Main Proposal §2).
 - Hermes is itself capable of autonomous, unattended operation (cron, self-nudging, subagent pipelines). The Copilot deliberately leans on the *knowledge* half (memory, skills, learning) and **not** the unattended-execution half. Configure it as an interactive copilot. Do not schedule engagements to run on their own.
 
 ---
@@ -466,6 +482,23 @@ The engagement graph is a **living, shared model** that both the recon engine (b
 
 This **enrichment** channel is distinct from **steering** (Main Proposal §3.3): steering aims the scanners; enrichment feeds the model. Both keep the operator in control — enrichment never auto-acts on the finding, it confirms and records it so the paths get clearer.
 
+### 7.10 Retest records (the operator re-checks; Saltpilot remembers)
+
+Bug-bounty triage and pentest remediation both ask the same question later: *is it still there?* The operator re-checks a finding; the Copilot keeps the record:
+
+- **`/retest <finding>`** — the Copilot shows the finding, its original evidence (by hash), and the exact reproduction steps from the ledger; the operator re-runs them and reports the outcome.
+- **Outcome vocabulary** (from ARTEX): `still_reproducible` · `fixed` · `cannot_confirm`, with an optional note (e.g. "fixed in v2.3", "WAF now blocks").
+- **Stored as a `retest` node** linked `retest —of→ finding`, carrying the outcome, the date, the operator, and any new evidence hashes the operator attached. The original finding and its evidence are **never modified** — history is kept.
+- **Feeds reports** (§7.11): each finding shows its latest retest status and date; a pentest re-test report is a filtered view over retest nodes.
+
+### 7.11 Reports — the deliverable
+
+The report is what a bug-bounty program or a pentest client actually receives. It is generated from the graph, the evidence store, and the ledger — never written free-form by a model.
+
+- **Bug-bounty report (P1)** — one finding per report: title, asset, severity (CVSS vector computed from operator-confirmed fields), summary, **steps to reproduce** (from the operator's recorded steps), **evidence** (the captured request/response by hash, masked where `sensitive`), impact, and suggested remediation. Output: Markdown ready to paste into a program's submission form.
+- **Pentest report (P3)** — executive summary, scope and RoE (window, exclusions), methodology and **coverage appendix** (from the exploration graph: what was tested, what was skipped and why), findings ordered by severity with evidence and **retest status**, and appendices. Output: Markdown, plus PDF through a local converter (pandoc).
+- **Generation rules.** (1) A finding without evidence is refused or moved to an "unverified observations" appendix (Main Proposal Principle 10). (2) Model-written prose (summary, impact, remediation) passes the grounding guard (§7) — every host, port, CVE, and parameter it names must exist in the graph. (3) Model-only leads are labeled **not verified** (learned from 0security). (4) The operator reviews and edits before anything leaves the box; Saltpilot never submits a report.
+
 ---
 
 ## 8. MCP Server Contracts
@@ -580,7 +613,8 @@ Keeping the graph, the vector index, the audit log, and Hermes memory all on SQL
 **Retrieval shape.** Hybrid (dense + lexical), graph-primary, reranked — the full model is owned by the Knowledge-Architecture Blueprint §5, with the DIY-then-upgrade roadmap (`txtai` / `LLMWare` / `RAGatouille-ColBERT`) in its §14. In short: the graph answers first; RAG is the text fallback; hybrid is mandatory because security/code text is full of exact tokens (CVE IDs, versions, payloads) that pure-dense embeddings miss; and do **not** adopt an auto-extraction GraphRAG framework — the curated typed graph (§6) already does the graph job better for this domain.
 
 ### 12.4 Data sources (feed `scout` and `cve_lookup`)
-- **Vulnerability / CVE data:** NVD API, OSV.dev, GitHub Advisory Database, VulnCheck — CVSS vectors come from the same feeds.
+- **Vulnerability / CVE data:** NVD API, OSV.dev, GitHub Advisory Database, VulnCheck — CVSS vectors come from the same feeds. Mirrored locally and refreshed on a schedule so the CVE validator works offline on real engagements.
+- **Known-exploited list:** the **CISA KEV** catalog (public JSON, no key) — a critical-escalation trigger (Auto-Recon §7.5) and a ranking input for attack-path brainstorming (§7.8).
 - **Exploit references:** ExploitDB, public PoC repositories.
 - **Taxonomies:** MITRE ATT&CK, CWE (Foundation-Sec already understands these natively).
 - **Techniques / writeups:** web search + fetch over CTF writeups, research blogs, and advisories.
@@ -653,7 +687,11 @@ Without measurement there is no way to know the copilot is improving you rather 
 - **Time-to-solution** — wall-clock from query to confirmed success, over time.
 - **Graph health** — node/edge growth, duplicate rate, deprecated share.
 
-Optionally, self-test against public benchmarks to track capability as the brain and skills mature — pick one per dimension rather than running all:
+**The practice box set is the primary measuring stick (v2.0).** The labeled practice box set (Main Proposal §3.4; `evals/practice_set.toml`) holds HTB / CTF / own-lab targets with known services, versions, CVEs, and expected findings. Every practice gate and every regression run measures against it, privately — no leaderboard. Each entry records: target identity, kind, ground truth, and the bar each capability must clear on it.
+
+**Per-role model tests.** Each model seat has its own suite (Main Proposal §5, model qualification): JSON/grammar compliance, tool-call format, seat-specific knowledge, and a latency/VRAM record. A candidate model takes a seat only after it passes; results land in `evals/models/<seat>.md`.
+
+Optionally, self-test against public benchmarks to track capability as the brain and skills mature — pick one per dimension rather than running all (private use only; results are not published):
 - **CTF dimension:** NYU CTF Bench, Cybench, or Intercode-CTF.
 - **IRL pentest dimension:** CVE-Bench (exploit known real-world vulns), AutoPenBench or BountyBench (end-to-end multi-step).
 - **Cheap knowledge regression:** CyberMetric, SecEval, or CTIBench (fast checks of the RAG + analysis path).
@@ -668,7 +706,7 @@ Run before adopting any new local model, any V4 tier change, or any prompt edit 
 
 ### 13.6 Observability
 
-When the copilot delivers a bad suggestion, you need to see *why*. Capture the retrieval trace (which nodes matched and their applicability verdict) and the deep reasoner's reasoning trace (DeepSeek V4 on practice, `Foundation-Sec-Reasoning` on real work — both emit these) into the audit log, so wrong answers are debuggable rather than mysterious.
+When the copilot delivers a bad suggestion, you need to see *why*. Every model call appends a **decision-ledger** entry (Main Proposal §4): the seat and model, a digest of the prompt, the retrieved fact ids (and the broker's pointer brief, when there is one), the reasoning trace if the model emits one (DeepSeek V4 on practice, `Foundation-Sec-Reasoning` on real work), the reply, the grounding-guard result (passed / flagged entities), and token counts. Entries are sequential and hash-chained, so a run can be replayed and an answer traced back to the exact facts behind it. `/why <answer-id>` shows that chain in the TUI.
 
 ### 13.7 Realistic expectations and limits
 
@@ -684,13 +722,17 @@ Honest scope-setting, so the tool is used for what it is good at:
 
 ## 14. Build Sequencing
 
-Build the concrete Copilot first. Let *Orchbiter* be extracted later from whatever proves reusable — do not design the general framework top-down.
+The Copilot's build follows the program phases (Main Proposal §9; milestones in `specs/tasks.md`). The v1 slice delivered grounded question answering over the engagement graph (`ask`), the grounding guard, and the model routing by engagement kind.
 
-1. **P0 — Runtime + models + guardrails.** Hermes running locally; the broker (`Qwen3-4B`) + analyst (`Foundation-Sec-8B`) + offense (`DeepHat-7B`) routed on-demand, with the practice teacher (`DeepSeek V4`) behind the resilient client; scope check + audit ported.
-2. **P1 — Graph foundation + bootstrap.** Schema (§6) in a queryable store; `graph_query` + `graph_write` MCP servers; seed from public data + past notes (§13.3).
-3. **P2 — Retrieval + reasoning loop.** Implement §7, including the adapt-first mismatch branch, never-overwrite write-back, and failure capture (Step 6b).
-4. **P3 — Scout + distillation + self-security.** `scout` server, RAG `retrieve`, the ingestion pipeline, the distillation bridge, and the untrusted-content / sandbox controls (§13.2).
-5. **P4 — Skills + curation + evaluation.** CTF skills as `agentskills.io`; the curation job (§13.1); the metrics in §13.5.
+| Program phase | Copilot work |
+|---|---|
+| **P0** | Real local models on the reference box; per-role model tests (§13.5); the decision ledger (§13.6); the practice box set. |
+| **P1** | Bug-bounty report (§7.11); `/why` over the ledger; critical-alert presentation of recon escalations. |
+| **P2** | The broker seat + brief-of-pointers (§4); the typed graph schema with `technique` / `credential` / `defense` nodes (§6); computed exploit-candidate feasibility; the retrieval-and-reasoning loop incl. adapt-first and failure capture (§7); advisory attack-path brainstorming (§7.8); `/found` enrichment (§7.9); retest records (§7.10); hybrid RAG v1 + `scout` (§10, §12.3); the offense seat for operator-built artifacts (§4). |
+| **P3** | Pentest report incl. coverage appendix and retest status (§7.11); engagement-state resume across sessions (§5.1); AD-focused skills (§9). |
+| **P5** | Distillation into general scope and curation (§13.1); skill refinement; the remaining long-haul pieces (§4.4). |
+
+Command execution by Saltpilot and autonomy beyond recon are not in any row here: they are G-EXEC / G-AUTO, designed in the Execution & Autonomy Blueprint (`05_EXEC_AUTO.md`).
 
 ---
 

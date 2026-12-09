@@ -1,6 +1,6 @@
 # Saltpilot v1 — Validation Goals (Milestone 7.3)
 
-The Validation Goals from `specs/requirements.md`, recorded honestly. Each is a **recorded PASS**
+The Validation Goals from `specs/archive/v1-thin-slice/requirements.md`, recorded honestly. Each is a **recorded PASS**
 (with evidence) or a **recorded finding with a decision** — which is what Checkpoint 7 requires to
 release the slice. Two goals depend on the physical reference box (RTX 3060 12GB / Ryzen 7 7700 /
 32GB / Pop!_OS); those are recorded as **REFERENCE-BOX** with a ready runner, not faked.

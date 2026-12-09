@@ -1,7 +1,8 @@
 # Saltpilot — Knowledge-Architecture Blueprint
 
-**Version:** 1.1
+**Version:** 2.0
 **Status:** Feature blueprint — owns the knowledge layer.
+**v2.0 — full-project update (Main Proposal v3.0):** the engagement scope now holds **two linked graphs** — the **asset graph** and the **exploration graph**, joined by **anchors** (§3.1, learned from ARTEX); two new append-only stores, the **evidence store** and the **decision ledger** (§2, §2.1); a real local CVE source (OSV/NVD mirror) plus **CISA KEV** for the new-CVE flow (§6.5); the MCP surface gains `evidence` and `ledger` reads (§9); §13 now maps the layer onto program phases P0–P5 instead of the v1 slice.
 **v1.1 —** added the **graph-vs-DAG decision** (§3: a general cyclic graph is the storage model; DAGs are *derived views* — attack paths, the sprint-DAG, provenance chains) and the **RAG head-start-and-roadmap** section (§14: DIY `sqlite-vec` + `FTS5` + `bge-reranker` now, with `txtai` / `LLMWare` / `RAGatouille-ColBERT` as tested upgrades behind the retrieval contract).
 **Role:** This document owns the **knowledge layer** in depth: the stores, the scope model, retrieval, the five flows, and exactly how the **Auto-Recon Engine** and the **Copilot** read and write it. It is the depth behind Main Proposal §4. Where it and the Main Proposal disagree on the *seam*, the Main Proposal wins; the graph's **node/edge schema** is owned by **Copilot Blueprint §6** and referenced here, not redrawn.
 
@@ -29,8 +30,16 @@ The anti-collision rule is **single source of truth per data type**: each kind o
 | **The graph** | Structured facts — targets, findings, vulns, CVEs, techniques + preconditions, and how they relate | SQLite graph |
 | **RAG corpus** | Raw reference *text* not yet distilled — CVE descriptions, writeups, PoCs, CVSS notes, tool docs | sqlite-vec + FTS5 |
 | **Hermes memory** | Autobiography — *what was done, when, in which session* (the experience substrate) | SQLite + FTS5 (Hermes) |
-| **Scout** | The outside world / what's new — NVD, OSV, GHSA, the web | live feeds (MCP) |
+| **Scout** | The outside world / what's new — NVD, OSV, GHSA, CISA KEV, the web | live feeds (MCP) + local mirror |
+| **Evidence store** | The raw proof behind findings — captured HTTP exchanges, tool-output slices, screenshots | content-addressed files (SHA-256) + an SQLite index |
+| **Decision ledger** | What Saltpilot decided and ran, in order — every model call and tool run | append-only SQLite table, hash-chained |
 | *Working memory* | *The current query into the above — not a persistent store; it is the live Hermes session context* | — |
+
+### 2.1 Evidence store and decision ledger — boundaries
+
+- **Evidence vs graph.** The graph holds the *fact* ("`/api/v1/users` returns other users' records"); the evidence store holds the *bytes that prove it* (the request and response). A graph node points to evidence by hash; evidence never holds facts of its own. Evidence is engagement-private and is archived with the engagement.
+- **Ledger vs Hermes memory.** Hermes memory is the conversational autobiography ("we discussed X"). The ledger is the machine record ("model M got prompt digest D with facts F1–F9 and replied R; tool T ran argv A on IP I with verdict V and outcome O"). The ledger is what replay, `/why`, coverage, and report appendices read; it is never edited, only appended, and each row carries the hash of the previous row.
+- **Retention.** Evidence blobs follow the Custodian's GC policy (keep hashes and index rows; expire bulky raw payloads after the engagement is archived and a retention period passes). Ledger rows are small and kept for the life of the engagement archive.
 
 Two boundaries worth stating plainly, because they are where confusion starts:
 - **Graph vs corpus.** The graph holds *facts and relationships* ("`nginx 1.2.3` on `admin.acme.com` is affected by `CVE-2026-X`"). The corpus holds *text* ("the CVE-2026-X advisory, the PoC writeup"). A fact is distilled *from* text into the graph; the text stays in the corpus for when the fact isn't enough.
@@ -48,6 +57,25 @@ The graph is **one store partitioned by a `scope` dimension on every node/edge**
 The user-facing "three-tier brain" maps onto this exactly: **target brain** = engagement scope; **general wiki** = general scope + the RAG corpus; **experience** = general scope distilled from Hermes memory. It is three tiers of *use*, two scopes of *storage*, one graph.
 
 *(Node and edge types — `target`, `service`, `finding`, `cve`, `technique`, `credential`, `defense`, and the precondition edges — are defined in Copilot §6. `scope` is a dimension on all of them, owned here.)*
+
+### 3.1 Inside engagement scope: the asset graph and the exploration graph
+
+Engagement scope holds **two node families**, stored in the same graph and joined by anchors:
+
+| | Asset graph | Exploration graph |
+|---|---|---|
+| Answers | *What exists?* | *What was tried, what did it produce, and why?* |
+| Nodes | `root_domain` · `subdomain` · `host` (canonical, IP↔name unified) · `service` · `web_endpoint` · `app` | `goal` · `intent` · `fact` · `finding` · `retest` · `note` |
+| Edges | `has_subdomain`, `resolves_to`, `exposes`, `serves` (parent → child) | `spawns` (goal→intent), `yields` (intent→fact), `derived_from` (intent→fact that caused it), `proves` (fact→finding), `of` (retest→finding) |
+| Identity | Computed by code: canonical host, `(canonical_host, port)`, `(canonical_host, port, url_path)` — never by a model | One node per event; never merged |
+| Writers | Recon pipeline (tool-observed), operator `/found` (operator-confirmed) | Recon (intents/facts), Copilot (findings proposed, operator-confirmed), operator (retests, notes) |
+
+**Anchors** — `exploration_anchor(node_id, asset_id)` — tie each exploration node to the assets it touched. Three reads depend on them:
+- **Per-asset coverage:** which intents touched this endpoint, and with what outcome.
+- **No repeated suggestions:** the Copilot sees what already ran on an asset before it suggests a step.
+- **Report lineage:** a finding's report entry walks `finding ←proves– fact ←yields– intent` to its evidence and to the exact tool run in the ledger.
+
+The precondition-model nodes of Copilot §6 (`technique`, `credential`, `defense`, computed candidates) attach to the asset graph; the exploration graph records how they were found and tested. Both families stay in **engagement** scope; only distillation (§6.3) moves a generalized lesson into **general** scope.
 
 **Graph, not DAG — storage vs derived views.** The store is a *general directed graph* (cycles allowed), **not a DAG** — deliberately. The domain has real cycles: credential reuse, lateral movement, co-hosting, and bidirectional relations all form loops, and forcing acyclicity would drop real edges for **no** retrieval gain (knowledge retrieval is associative traversal, which doesn't benefit from acyclicity). Acyclicity is imposed only where the data is genuinely acyclic — as **derived views computed over the graph**, never as the storage model:
 - **Attack paths** — a candidate's route from access to goal: a DAG of steps + preconditions; feasibility is a reachability computation over it.
@@ -99,7 +127,7 @@ The read path of §5 (graph → RAG → scout), exposed via `graph_query` and th
 *Trigger:* engagement close. *Mechanism:* the engagement-scope record is **archived** (recoverable, cold); any *general* lessons it produced are already in general scope via distillation, and a final pass promotes anything engagement-local that generalizes. *Owner:* the Copilot / the Custodian (§10).
 
 ### 6.5 New-CVE — the reactive flow (the one that was missing)
-*Trigger:* a new CVE arrives via ingest (§6.1) while an engagement is live. *Mechanism, deterministic:*
+*Trigger:* a new CVE arrives via ingest (§6.1) while an engagement is live, **or** an existing CVE is newly added to the CISA KEV catalog (a KEV addition re-scores matches at critical priority). *Mechanism, deterministic:*
 1. the CVE's affected products are **matched mechanically** against every `service`+version in the **live engagement-scope** graph — not the model guessing;
 2. a hit creates a **candidate** ("CVE-2026-X may affect `admin.acme.com nginx 1.2.3`"), provenance = freshly-ingested + matched;
 3. the reasoner **enriches feasibility** (public PoC yet? exposure?) via scout;
@@ -138,7 +166,9 @@ The layer is exposed to Hermes as MCP servers, so both features reach it through
 - **`graph_query`** — scoped reads: `by_scope`, `by_type`, `neighbors(node)`, `preconditions_of(candidate)`. Returns pointers the broker can brief over.
 - **`graph_write`** — `propose_node(type, fields, provenance_class, scope)`; promotion out of quarantine is by the **verification gate** (§11), not a confidence threshold. `link(a, b, edge)`. **Never-overwrite:** a lower-authority writer flags, never clobbers (§4).
 - **`scout`** — fetch from the outside world (sandboxed, untrusted); feeds ingest (§6.1).
-- **`cve_lookup`** — validate/resolve a CVE against a real source (NVD/OSV/GHSA); the deterministic half of CVE validation (§4) and new-CVE matching (§6.5).
+- **`cve_lookup`** — validate/resolve a CVE against a real source (the local OSV/NVD mirror; GHSA); report KEV membership; the deterministic half of CVE validation (§4) and new-CVE matching (§6.5).
+- **`evidence`** — `get(hash)` → the stored bytes + metadata (masked where `sensitive` unless asked); `for_node(node_id)` → evidence hashes linked to a finding/fact. Read-only to models; written only by the recon pipeline, the recording proxy, and operator attachments.
+- **`ledger`** — `trace(node_or_answer_id)` → the ledger rows behind it; `coverage(asset_id)` → intents and outcomes via anchors. Read-only.
 
 ---
 
@@ -197,15 +227,17 @@ The layer is the program's long-term memory, so a single hallucinated fact that 
 
 ---
 
-## 13. What v1 builds (the thin slice)
+## 13. What each phase builds
 
-v1 (the `saltpilot-spec-v1` slice) deliberately builds only the spine of this layer, so the core loop is provable before the full memory system exists:
+The v1 slice (archived in `specs/archive/v1-thin-slice/`) built the spine: one engagement-scope graph (relational subset), canonical host identity, the CVE validator over a five-entry seed, and grounded answers. From there:
 
-- **One graph, engagement scope only.** Canonical host identity, the validated CVE path, and grounded answers — but **no general scope, no distillation, no promotion** yet (the graph is small, so there is no broker and no experience loop in v1).
-- **Validation on from day one:** the CVE validator and the grounding guard are v1 slice-blocking tasks — because they are exactly what Checkpoint 5 proves.
-- **Corpus + scout minimal:** a local CVE/OSV mirror for validation; no full RAG corpus, no distillation bridge.
-
-The full layer in this blueprint — general scope, the distillation and promotion flows, hot/warm/cold tiering, the new-CVE reactive flow — is the target the slice grows into, not v1 scope.
+| Phase | Knowledge-layer work |
+|---|---|
+| **P0** | Schema v2 migration (asset graph + exploration graph + anchors, §3.1); the decision ledger (§2.1); the local OSV/NVD mirror + KEV behind `cve_lookup`; the v1 tables migrated without data loss. |
+| **P1** | The evidence store + `evidence` MCP reads (§2.1, §9); exploration-graph writes from recon; `ledger` reads (`trace`, `coverage`); the new-CVE + KEV reactive flow (§6.5). |
+| **P2** | The full typed node/edge model incl. precondition nodes (Copilot §6); `graph_write` with the verification gate (§11); the broker's pointer briefs (§5); hybrid RAG v1 (§14 head start); `scout` ingest (§6.1). |
+| **P3** | Engagement archival and multi-engagement isolation checks (several programs in parallel); BloodHound graph ingest into the asset graph. |
+| **P5** | General scope + distillation (§6.3) and promotion (§6.4); hot/warm/cold tiering (§10); RAG upgrades only if measured (§14). |
 
 ---
 
