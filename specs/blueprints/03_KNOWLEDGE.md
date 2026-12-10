@@ -1,8 +1,9 @@
 # Saltpilot — Knowledge-Architecture Blueprint
 
-**Version:** 2.0
+**Version:** 2.1
 **Status:** Feature blueprint — owns the knowledge layer.
 **v2.0 — full-project update (Main Proposal v3.0):** the engagement scope now holds **two linked graphs** — the **asset graph** and the **exploration graph**, joined by **anchors** (§3.1, learned from ARTEX); two new append-only stores, the **evidence store** and the **decision ledger** (§2, §2.1); a real local CVE source (OSV/NVD mirror) plus **CISA KEV** for the new-CVE flow (§6.5); the MCP surface gains `evidence` and `ledger` reads (§9); §13 now maps the layer onto program phases P0–P5 instead of the v1 slice.
+**v2.1 — formal reasoning semantics (from `docs/propose_knowledge-memory_system.md`):** five-state precondition evaluation with AND/OR (§3.2); invalidation through provenance (§3.2); one write history in the ledger (§3.2); a deterministic **mandatory** section in every brief (§5); a three-way retrieval comparison before the reasoning layer is kept (§14).
 **v1.1 —** added the **graph-vs-DAG decision** (§3: a general cyclic graph is the storage model; DAGs are *derived views* — attack paths, the sprint-DAG, provenance chains) and the **RAG head-start-and-roadmap** section (§14: DIY `sqlite-vec` + `FTS5` + `bge-reranker` now, with `txtai` / `LLMWare` / `RAGatouille-ColBERT` as tested upgrades behind the retrieval contract).
 **Role:** This document owns the **knowledge layer** in depth: the stores, the scope model, retrieval, the five flows, and exactly how the **Auto-Recon Engine** and the **Copilot** read and write it. It is the depth behind Main Proposal §4. Where it and the Main Proposal disagree on the *seam*, the Main Proposal wins; the graph's **node/edge schema** is owned by **Copilot Blueprint §6** and referenced here, not redrawn.
 
@@ -85,6 +86,26 @@ The precondition-model nodes of Copilot §6 (`technique`, `credential`, `defense
 
 So: the graph stores *knowledge* (associative, cyclic); DAGs express *orderings and derivations computed from it*. Use each where its shape matches the data. *(If the graph ever feels tangled, the fix is schema + the scope split above + typed edges — not global acyclicity, which would amputate cycles the domain actually contains.)*
 
+### 3.2 Reasoning semantics, invalidation, and the write history (v2.1)
+
+Graph traversal is not logical reasoning. Three rules make the graph's conclusions evaluable by code, so the small local models judge and explain instead of reconstructing state.
+
+**Five-state preconditions with AND/OR.** A precondition leaf evaluates to exactly one state:
+
+| State | Meaning |
+|---|---|
+| `satisfied` | supported by verified evidence |
+| `unsatisfied` | an explicit negative fact shows it does not hold |
+| `unknown` | not enough evidence — **absence of evidence is never `unsatisfied`** |
+| `conflicted` | observations disagree |
+| `stale` | was supported; the support is now stale (below) |
+
+Leaves compose with explicit `all_of` (AND), `any_of` (OR), and `not`; reachability is never read as satisfaction. Feasibility follows: `ready` only when the tree is `satisfied` and no defense applies; `blocked` when it is `unsatisfied` or a defense applies; otherwise `conditional`, naming the leaves that stop it. (Contracts: design §11; requirements R23.4–23.7.)
+
+**Invalidation through provenance.** When evidence or a fact goes stale, is contradicted or superseded, or a retest says `fixed`, the system walks the provenance edges (`derived_from`, `proves`, `satisfies`) downstream — cycle-safe — and marks every dependent conclusion `stale` with its cause. Nothing is deleted. Reports and views show the cause; the evaluator reads the mark as `stale`. (Design §11a; R20.5–20.6.)
+
+**One write history.** Every authoritative graph write — recon, Copilot, or operator — appends a `write` row to the hash-chained decision ledger in the same transaction. Replaying those rows rebuilds the live graph. The recon sprint-block chain (Auto-Recon §7.6) stays the lineage and checkpoint spine; it is not claimed to be a complete event log. (Design §7; R9.5–9.6.)
+
 ---
 
 ## 4. The referee — four rules that prevent a mess
@@ -102,7 +123,7 @@ Both features read and write the same layer. Four rules keep that safe:
 
 A read resolves in a fixed order, cheapest and most-trusted first:
 
-1. **Graph first.** The **broker** (`Qwen3-4B`, Main Proposal §5) scopes the relevant subgraph and hands the deep reasoner a **task-scoped brief of pointers** (fact IDs / graph refs), not a wall of facts. The reasoner dereferences the real, validated facts it needs. Most reads end here.
+1. **Graph first.** The **broker** (`Qwen3-4B`, Main Proposal §5) scopes the relevant subgraph and hands the deep reasoner a **task-scoped brief of pointers** (fact IDs / graph refs), not a wall of facts. The reasoner dereferences the real, validated facts it needs. Most reads end here. **Every brief also carries a mandatory section built by deterministic code** — the RoE constraints and scope status of the assets in question, the facts whose state decides the answer, and any conflicted or stale marks — so a small broker cannot omit a decisive fact. On a budget overflow, pointers are trimmed first; the mandatory section never (R24.4–24.5).
 2. **RAG corpus on a miss / for undistilled text.** Hybrid retrieval — **dense** (BGE-M3 embeddings over sqlite-vec) **+ lexical** (FTS5), then a **reranker** — returns the most relevant raw text (a CVE advisory, a writeup) when the graph doesn't yet hold the fact.
 3. **Scout for the genuinely new.** If neither has it, the scout can fetch from the outside world (§6.1), which then flows back into the corpus/graph.
 
@@ -253,6 +274,8 @@ The RAG layer is the *text fallback* under a graph-primary design (§5), so it i
 - **`txtai`** — swap the hand-wired hybrid index for a lightweight embedded search engine if the DIY plumbing becomes a maintenance drag. Same local/SQLite spirit, less code to own. *Adopt if:* it beats the DIY baseline on retrieval quality **and** cuts maintenance, without dragging in an orchestrator.
 - **`LLMWare`** — adopt its CPU/edge + small-specialized-model pipeline for stronger **document processing** (parsing messy PDFs/office advisories and writeups) on the 12GB box without GPU cost. *Adopt if:* it measurably improves ingestion of messy security docs at acceptable CPU cost.
 - **`RAGatouille / ColBERT` (late-interaction)** — upgrade the **retriever itself** to multi-vector late-interaction if hybrid + rerank plateaus and retrieval quality is the *proven* bottleneck. Higher storage, higher quality. *Adopt if:* it shows a recall/precision gain over hybrid+rerank that justifies the storage cost.
+
+**Three-way comparison before the reasoning layer is kept (v2.1).** On a fixed question set (`evals/questions.toml`), measure (a) hybrid RAG only, (b) graph-first + RAG, and (c) graph + deterministic precondition evaluation (§3.2) + RAG — on answer correctness, evidence coverage, unsupported assertions (guard flags), context tokens, latency, and peak memory on the reference box. Keep (c) only if it beats (b) on correctness or unsupported assertions within the P2 budgets (R24.6).
 
 The discipline is the same as everywhere in Saltpilot: **prove the DIY baseline, keep every upgrade behind the retrieval contract, adopt only what beats the baseline on a real metric.** Anything that wants to own storage, a UI, or orchestration — RAGFlow, Cognita, R2R, or LangChain/LangGraph as an orchestrator — stays out: it fights local-first, SQLite-family, and the one-orchestrator rule.
 

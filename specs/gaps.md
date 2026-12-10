@@ -24,6 +24,8 @@ The design is grounded in the peer projects (blueprint 05 §2): the interception
 
 > **Design-vs-build note.** A blueprint is a design, not a `1`. The spec files are now consistent (G-EXEC-SPEC / G-AUTO-SPEC closed), but **G-EXEC and G-AUTO stay open** — they close only when `exec.run` / `auto.exploit` are built and pass their practice gates.
 
+- [ ] **G-HANDOFF** — Parts Claude does not build: H-1 (G-AUTO action source), H-2 (`ExecRunner.run`, pending), H-3 (exploit content). Seams, contracts and acceptance are in `specs/HANDOFF.md`. **Close:** each item delivered and gated.
+
 ---
 
 ## 2. Carried from v1 (open)

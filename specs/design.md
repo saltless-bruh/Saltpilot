@@ -221,11 +221,15 @@ class RecordingProxy:
 class Ledger:
     def append_model(self, row: ModelCall) -> int
     def append_tool(self, row: ToolRun) -> int
+    def append_write(self, row: GraphWrite) -> int  # every authoritative graph write, any writer [R9.5]
+    def replay(self, eng: str) -> GraphSnapshot    # rebuild from `write` rows; must equal the live graph [R9.6]
     def verify(self) -> VerifyResult              # recompute the hash chain
     def trace(self, ref: str) -> list[LedgerRow]  # by answer id, finding id, or intent id
 ```
 - `row_hash = sha256(prev_hash || canonical_json(row))`; canonical JSON = sorted keys, fixed separators, UTC timestamps from the row itself.
 - Prompts are stored as a digest plus the fact ids; the full prompt text is stored once in `ledger_blob` (deduplicated by digest).
+- `append_write` is called by the `WriteQueue` itself, inside the same transaction as the graph write, so no authoritative write can exist without its row. `GraphWrite` = target (table, id), before/after (canonical JSON), provenance class, writer (`recon` / `copilot` / `operator`), cause ref.
+- The recon sprint-block chain (Auto-Recon §7.6) is lineage and checkpoint structure. Rebuild-by-replay is claimed only for the ledger `write` rows [R9.6].
 
 ### 8. GraphStore v2 and ExplorationWriter  [R20, R21, R23]
 
@@ -285,15 +289,43 @@ class CopilotQuery:                                   # v1 signature kept
     def answer(self, question: str, model: ModelProvider, broker: Broker | None = None) -> Answer
 
 class Broker:
-    def brief(self, question: str, eng: str) -> Brief   # {focus: str, refs: [node ids], why: str}; refs validated to exist
+    def brief(self, question: str, eng: str) -> Brief
+        # Brief = {mandatory: MandatorySection, focus: str, refs: [node ids], why: str}; refs validated to exist
+        # MandatorySection is built by deterministic code, never by the broker model [R24.4]:
+        #   RoE constraints + scope status of each named asset; decisive facts (those whose state decides a
+        #   candidate or claim in scope of the question); every conflicted/stale mark among them.
+        # Trim order on budget overflow: refs first, mandatory never; mandatory overflow ⇒ answer says incomplete [R24.5].
 
 def ground_guard(answer: str, facts: list[Fact], extra: EntitySets | None = None) -> tuple[str, list[str]]
     # v2: also checks URL paths, parameters, credential principals (EntitySets) [R26.3]
 
-def feasibility(candidate: Candidate, snapshot: GraphSnapshot) -> Feasibility   # ready | conditional(needs) | blocked(by)
+class Truth(Enum): SATISFIED, UNSATISFIED, UNKNOWN, CONFLICTED, STALE           # [R23.4]
+
+Precond = Leaf(predicate: str, args: dict) | AllOf(list[Precond]) | AnyOf(list[Precond]) | Not(Precond)   # [R23.5]
+
+def evaluate(p: Precond, snapshot: GraphSnapshot) -> tuple[Truth, list[LeafResult]]
+    # Leaf: covering facts → SATISFIED; explicit negative fact → UNSATISFIED; none → UNKNOWN [R23.6];
+    #       positive and negative facts both present → CONFLICTED; only stale support → STALE.
+    # AllOf: any UNSATISFIED → UNSATISFIED; all SATISFIED → SATISFIED; else the weakest of
+    #        CONFLICTED > STALE > UNKNOWN (reported as the blocking leaves).
+    # AnyOf: any SATISFIED → SATISFIED; all UNSATISFIED → UNSATISFIED; else as AllOf's 'else' over the rest.
+    # Not:   swaps SATISFIED/UNSATISFIED; other states pass through unchanged.
+
+def feasibility(candidate: Candidate, snapshot: GraphSnapshot) -> Feasibility   # ready | conditional(leaves) | blocked(by) [R23.7]
 def enumerate_chains(start: list[int], snapshot: GraphSnapshot, max_depth=4, max_branch=6) -> list[Chain]
 ```
 - Every command string in a path suggestion is passed through `ScopeGate` target extraction; out-of-scope targets are marked in the text [R1.5, R27.2].
+
+### 11a. Invalidation through provenance  [R20.5, R20.6]
+
+```python
+def invalidate(cause_ref: str, reason: Literal["stale","contradicted","superseded","unavailable","retest_fixed"]) -> list[NodeRef]
+    # Walks derived_from / proves / satisfies edges downstream from the cause (bounded, cycle-safe: visited set),
+    # sets status='stale' on each dependent finding / xnode / kg_node, writes one `invalidation` row per node,
+    # and appends a ledger `write` row per status change. Never deletes. Returns the marked nodes.
+```
+- Triggers: retest `fixed` or `cannot_confirm` (P2.3.3), a `superseded_by` edge, a contradicting higher-authority fact, evidence GC (P5).
+- `evaluate()` (§11) reads `status = 'stale'` as `Truth.STALE`; reports list stale items with their cause (R30).
 
 ### 12. Enrichment, retest, reports  [R28–R30]
 
@@ -410,6 +442,7 @@ ALTER TABLE engagement ADD COLUMN roe  TEXT;                      -- JSON snapsh
 ALTER TABLE asset ADD COLUMN parent_id INTEGER REFERENCES asset(id);
 -- asset.kind now ∈ root_domain | subdomain | host | service | web_endpoint | app
 ALTER TABLE finding ADD COLUMN kev INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE finding ADD COLUMN status TEXT NOT NULL DEFAULT 'active';     -- active | stale  [R20.5]
 ALTER TABLE finding ADD COLUMN provenance_class TEXT NOT NULL DEFAULT 'tool-observed';
 
 CREATE TABLE xnode (                       -- exploration graph
@@ -443,9 +476,13 @@ CREATE TABLE evidence_link (ref TEXT NOT NULL REFERENCES evidence(ref), node_kin
   node_id INTEGER NOT NULL, UNIQUE(ref, node_kind, node_id));
 
 CREATE TABLE ledger (
-  seq INTEGER PRIMARY KEY, kind TEXT NOT NULL,      -- model | tool | gate | operator
+  seq INTEGER PRIMARY KEY, kind TEXT NOT NULL,      -- model | tool | gate | operator | write
   row TEXT NOT NULL, prev_hash TEXT NOT NULL, row_hash TEXT NOT NULL, created_at TEXT NOT NULL);
 CREATE TABLE ledger_blob (digest TEXT PRIMARY KEY, body TEXT NOT NULL);
+
+CREATE TABLE invalidation (               -- why a node became stale  [R20.5]
+  node_kind TEXT NOT NULL, node_id INTEGER NOT NULL, cause_ref TEXT NOT NULL,
+  reason TEXT NOT NULL, created_at TEXT NOT NULL);
 
 CREATE TABLE spend (engagement_id TEXT PRIMARY KEY, tasks INTEGER, wallclock_s INTEGER, tokens INTEGER);
 CREATE TABLE schema_version (version INTEGER NOT NULL);
@@ -566,6 +603,11 @@ Principle (unchanged from v1): **degrade coverage, never correctness** — and n
 11. **Regression.** v1 `tests/regression/eval_set.json` stays; each promoted capability's gate re-runs on fingerprint change.
 12. **Interception gate (G-EXEC).** `exec_run` refuses without a matching `confirm_token` and on hash mismatch; a pending request times out to deny; the argv parser extracts targets from compound/nested commands and fails closed on a bound; the RiskReport scores a known destructive command and an unparseable one `high`, with no model call; a confirmed command is sandboxed, time-bounded, and evidenced.
 13. **Autonomy fence (G-AUTO).** `auto_arm` and each `step` refuse on a stubbed `kind = "real"`; `promote(auto.exploit)` for real is refused; on a known-solvable practice box the loop stops at the definition-of-done within budget, interrupts on a stubbed high-risk action and resumes/stops on the decision, writes no general-scope knowledge, and resumes from a checkpoint after an interrupt.
+14. **Precondition logic.** Table-driven tests of `evaluate()`: each leaf state, AND/OR/NOT combinations, `unknown` never reported as `unsatisfied`, conflicted and stale propagation, and the feasibility mapping [R23.4–23.7].
+15. **Mandatory brief.** A brief under a tiny budget keeps every mandatory item and drops refs; a mandatory overflow makes the answer say it is incomplete [R24.4, R24.5].
+16. **Invalidation.** A retest `fixed` marks exactly the expected downstream nodes `stale` (fixture graph with a cycle), writes `invalidation` and ledger rows, deletes nothing [R20.5].
+17. **Replay.** Rebuild from `write` rows equals the live graph after a scripted mix of recon, `/found`, `/retest`, and invalidation writes [R9.6].
+18. **Retrieval comparison.** `saltpilot eval retrieval` runs the fixed question set (`evals/questions.toml`) through (a) hybrid RAG, (b) graph + RAG, (c) graph + `evaluate()` + RAG, and records correctness, evidence coverage, guard flags, context tokens, latency, peak memory in `docs/VALIDATION.md` [R24.6].
 
 ---
 

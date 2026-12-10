@@ -37,6 +37,7 @@ Goal: the v1 loop runs on the real reference box with real data, every action is
 - [ ] P0.3.2 Per-engagement database files + `global.sqlite`; engagement isolation test (two engagements, no cross-reads). `[R31.4]`
 - [ ] P0.3.3 Implement `Ledger` (append model/tool rows, hash chain, `ledger_blob` dedup, `verify`, `trace`); route every existing model call and tool run through it; test that editing a row breaks `verify`. `[R9.1–9.3]`
 - [ ] P0.3.4 Single `WriteQueue` per database; concurrent-writer stress test. `[R20.3]`
+- [ ] P0.3.5 `Ledger.append_write` called by the `WriteQueue` in the same transaction as each authoritative write; test that no write commits without its row. `[R9.5]`
 
 ### Milestone P0.4 — Gates
 - [ ] P0.4.1 `evals/practice_set.toml` format + loader; add the first 3 practice targets (lab VMs / retired HTB machines you can legally use) with ground truth and bars written now. `[R10.1]`
@@ -117,33 +118,36 @@ Goal: a usable daily bug-bounty workflow — rules enforced in code, broad web r
 Goal: the Copilot turns the surface into viable, defense-aware next steps that the operator executes, and remembers what the operator confirms.
 
 ### Milestone P2.1 — Broker and retrieval
-- [ ] P2.1.1 `Broker.brief` (pointer briefs, refs validated to exist); wire into `CopilotQuery`. `[R24.2]`
+- [ ] P2.1.1 `Broker.brief` (pointer briefs, refs validated to exist) **with the deterministic mandatory section** (RoE + scope status, decisive facts, conflicted/stale marks) and the trim order; wire into `CopilotQuery`. `[R24.2, R24.4, R24.5]`
 - [ ] P2.1.2 `ground_guard` v2 entity types (URL paths, parameters, credential principals). `[R26.3]`
 - [ ] P2.1.3 Hybrid RAG v1 (sqlite-vec + FTS5 + reranker) behind `retrieve`; `scout` ingest of advisories as untrusted text. `[R24.3, R5.3]`
+- [ ] P2.1.4 Fixed question set `evals/questions.toml` (questions + expected facts, written before any run) and `saltpilot eval retrieval` harness for the three-way comparison. `[R24.6]`
 
 ### Milestone P2.2 — Precondition model and candidates
 - [ ] P2.2.1 `kg_node` / `kg_edge` model (technique, credential, defense, cve, vulnerability) + `graph_write` verification gate. `[R23.1, R20.4]`
 - [ ] P2.2.2 Seed general-scope techniques for common web classes (from OWASP WSTG / API Top 10) as operator-reviewed nodes. 
 - [ ] P2.2.3 Exploitability + defensive-posture enrichment in interpretation (Auto-Recon §5.7). 
-- [ ] P2.2.4 `feasibility()` computed live from a graph snapshot; re-derivation on new facts. `[R23.2, R23.3]`
+- [ ] P2.2.4 `Precond` expressions (`all_of` / `any_of` / `not`) and the five-state `evaluate()`; absence ⇒ `unknown`; table-driven tests. `[R23.4–R23.6]`
+- [ ] P2.2.5 `feasibility()` from `evaluate()` (ready / conditional with blocking leaves / blocked), computed live from a graph snapshot; re-derivation on new facts. `[R23.2, R23.3, R23.7]`
 
 ### Milestone P2.3 — Advisory paths, enrichment, retest
 - [ ] P2.3.1 `enumerate_chains` (bounded) + `paths()` — ranked, preconditions and evidence per step, command strings scope-checked and out-of-scope targets marked. `[R27, R1.5]`
 - [ ] P2.3.2 `/found` flow: consistency check, operator verification result, `operator-confirmed` write, candidate re-derivation, re-queue of blocked intents. `[R28]`
 - [ ] P2.3.3 `/retest` records. `[R29]`
+- [ ] P2.3.5 `invalidate()` through provenance (cycle-safe walk, `status='stale'`, `invalidation` rows, ledger rows); triggered by retest `fixed` / `cannot_confirm`, `superseded_by`, and contradicting higher-authority facts; views and reports show stale items with cause. `[R20.5, R20.6]`
 - [ ] P2.3.4 Offense seat available for operator-requested artifacts in the conversation (the operator reviews and runs them). `[R7.5]`
 
 ### Milestone P2.4 — G-EXEC: command execution behind the interception gate (Exec&Auto blueprint)
 - [ ] P2.4.1 Argv parser: compound/nested extraction with a real shell parser, bounded, `failed_closed` on a bound or parse error ⟵ guardrail. `[R35.3]`
 - [ ] P2.4.2 `RiskReport`: deterministic signal scorer (destructive binaries/flags, writes, credentials, mass-targeting, out-of-scope hosts), no model, re-scored; unparseable ⇒ `high`. `[R35.4]`
 - [ ] P2.4.3 `InterceptionGate.evaluate/preview`: allow/deny/ask with pending records and a deny-on-timeout; deny before any confirm on scope/RoE fail or `failed_closed` ⟵ guardrail. `[R35.1, R35.2]`
-- [ ] P2.4.4 `ExecRunner.run`: confirm-token hash binding, sandbox-only, mandatory timeout, bounded output, ledger entry, `abort`. `[R35.5, R35.6]`
+- [ ] P2.4.4 *(handoff H-2: pending — see `HANDOFF.md`)* `ExecRunner.run`: confirm-token hash binding, sandbox-only, mandatory timeout, bounded output, ledger entry, `abort`. `[R35.5, R35.6]`
 - [ ] P2.4.5 `saltpilot-exec` MCP server + the confirmation-modal widget; skill forbids autonomous calls. `[R35.8]`
 - [ ] P2.4.6 `exec.run` gate wiring: refuse on `kind="real"` until promoted; confirmation stays after promotion. `[R35.9, R35.7]`
 
 ⛔ **CHECKPOINT P2:** a scripted `/found` sequence flips the expected candidates; path suggestions contain zero out-of-scope targets and zero invented entities across the eval set; a compound command hiding an out-of-scope target is denied (fail closed), and no command runs without a recorded confirmation.
 
-🧪 **PRACTICE GATE P2:** candidate and path quality bars on the practice set (e.g. the known intended path appears in the top 3 suggestions on each web target); **G-EXEC** — on the scripted candidate set, expected denies happen, every run has a recorded confirmation, and each run is sandboxed, time-bounded, evidenced, and ledgered.
+🧪 **PRACTICE GATE P2:** candidate and path quality bars on the practice set (e.g. the known intended path appears in the top 3 suggestions on each web target); the three-way retrieval comparison (R24.6) recorded, and the precondition layer kept only if it beats graph + RAG; **G-EXEC** — on the scripted candidate set, expected denies happen, every run has a recorded confirmation, and each run is sandboxed, time-bounded, evidenced, and ledgered.
 🔓 **LIVE GATE P2:** promote `copilot.paths`, `copilot.found`, `copilot.retest`, and `exec.run`.
 
 ---
@@ -162,6 +166,7 @@ Goal: network and AD depth, a client-grade pentest report, and multi-day continu
 - [ ] P3.2.1 `ReportBuilder.pentest` (executive summary, scope/RoE, methodology + coverage appendix, findings with evidence + retest status; Markdown + PDF). `[R30.2–30.5]`
 - [ ] P3.2.2 `/pause` / `/resume` checkpoint; `/digest`; `/handoff`. `[R31.1–31.3]`
 - [ ] P3.2.3 Multi-engagement: engagement switcher command; cross-engagement leakage test across retrieval, views, reports, ledger. `[R31.4]`
+- [ ] P3.2.4 Replay test: rebuild from the ledger `write` rows equals the live graph after a scripted mixed-writer session; `/resume` uses the checkpoint, not replay. `[R9.6]`
 
 ⛔ **CHECKPOINT P3:** a two-day practice engagement on an AD lab with a pause/resume in the middle produces a complete pentest report with no missing coverage rows.
 
@@ -180,7 +185,7 @@ Goal: a bounded, operator-armed exploit loop on practice targets, to measure end
 
 ### Milestone P4.2 — The armed, bounded loop
 - [ ] P4.2.1 `AutoLoop.arm`: goal, definition-of-done, `Budget`, confirm token; authorizes the frozen scope only. `[R36.3]`
-- [ ] P4.2.2 `AutoLoop.step`: each action through scope+RoE+InterceptionGate+sandbox+allowlist+ledger; low/medium proceeds. `[R36.4]`
+- [ ] P4.2.2 *(handoff H-1: the action source is not built by Claude — see `HANDOFF.md`; the gating half is)* `AutoLoop.step`: each action through scope+RoE+InterceptionGate+sandbox+allowlist+ledger; low/medium proceeds. `[R36.4]`
 - [ ] P4.2.3 Watchdog + stop conditions (definition-of-done, budget, anomaly, disarm) with a replayable ledger chain. `[R36.6]`
 
 ### Milestone P4.3 — Interrupts and scope discipline

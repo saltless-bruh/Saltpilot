@@ -91,6 +91,8 @@ The five blueprints in `specs/blueprints/` are the source of truth for the archi
 2. WHEN any tool run completes THEN the system SHALL append a ledger row: intent, typed parameters, rendered argv, gated IPs, RoE verdict, outcome class, evidence hashes, timestamp.
 3. Each ledger row SHALL carry the hash of the previous row; WHEN the chain is verified THEN any edited or removed row SHALL be detected.
 4. WHEN the operator asks `/why <id>` THEN the system SHALL show the ledger chain behind that answer or finding.
+5. WHEN any writer (recon, Copilot, or operator through `/found`, `/retest`, distillation) commits an authoritative graph write THEN the system SHALL append a `write` ledger row (node or edge, before/after values, provenance class, writer, cause) through the single writer path, so the complete write history sits in one hash chain.
+6. WHEN the graph is rebuilt by replaying the `write` rows of an engagement THEN the result SHALL equal the live graph. The recon sprint-block history SHALL be treated as lineage and checkpoint structure, not as a complete event source.
 
 ### Requirement 10 — Maturity gates (P0 mechanism · gate: always)
 1. The system SHALL keep a labeled practice box set (`evals/practice_set.toml`): per target, its kind, ground truth (services, versions, expected findings, applicable CVEs), and per-capability pass bars written before any run.
@@ -160,6 +162,8 @@ The five blueprints in `specs/blueprints/` are the source of truth for the archi
 2. The engagement scope SHALL hold an **asset graph** (root_domain, subdomain, host, service, web_endpoint, app) and an **exploration graph** (goal, intent, fact, finding, retest, note) joined by **anchors** (node ↔ asset).
 3. `[v1]` All writes SHALL go through one writer path in SQLite WAL mode.
 4. Every node SHALL carry provenance class (`operator-confirmed` > `tool-observed` > `model-asserted`), scope class (`engagement` / `general`), and timestamps; a lower-authority writer SHALL flag, never overwrite, a higher-authority fact.
+5. *(P2)* WHEN evidence or a fact becomes stale, contradicted, superseded, or unavailable (including a retest outcome `fixed`) THEN the system SHALL follow its provenance edges (`derived_from`, `proves`, `satisfies`) and mark every dependent conclusion (finding, interpretation, precondition input, report item) `stale` with the cause; it SHALL NOT delete them.
+6. *(P2)* WHEN the operator views or reports a conclusion marked `stale` THEN the system SHALL show the cause and the upstream item that changed.
 
 ### Requirement 21 — Exploration graph writes (P1 · gate: always once recon runs)
 1. WHEN recon starts a wave or obeys a steering directive THEN it SHALL write a `goal` node.
@@ -176,11 +180,18 @@ The five blueprints in `specs/blueprints/` are the source of truth for the archi
 1. The graph SHALL support `technique` (with structured preconditions), `credential`, `defense`, and `cve` nodes, and the edges `exploits`, `depends_on`, `satisfies`, `mitigated_by`, `failed_on`, `variant_of`, `superseded_by` (Copilot §6).
 2. WHEN candidate feasibility is requested THEN it SHALL be computed live from current graph state (ready / conditional-needs-X / blocked-by-defense), never stored.
 3. WHEN a fact that satisfies a precondition is added THEN every candidate it affects SHALL re-derive.
+4. WHEN a precondition is evaluated THEN its state SHALL be exactly one of: `satisfied` (supported by verified evidence), `unsatisfied` (evidence shows it does not hold), `unknown` (not enough evidence), `conflicted` (observations disagree), or `stale` (once supported, the support is now stale per R20.5).
+5. Preconditions SHALL be composable with explicit `all_of` (AND), `any_of` (OR), and `not` operators; graph reachability alone SHALL NOT be used as logical satisfaction.
+6. IF no evidence covers a precondition THEN its state SHALL be `unknown`, never `unsatisfied`; `unsatisfied` SHALL require an explicit negative fact (tool-observed or operator-confirmed).
+7. WHEN feasibility is derived THEN it SHALL be `ready` only if the precondition tree is `satisfied` and no applicable defense blocks it; `blocked` if the tree is `unsatisfied` or a defense applies; otherwise `conditional`, listing each `unknown`, `conflicted`, or `stale` leaf that keeps it from `ready`.
 
 ### Requirement 24 — Retrieval and RAG (P2 · gate: practice→live)
 1. `[v1]` WHEN the Copilot answers THEN it SHALL retrieve facts from the graph first.
 2. WHEN the broker seat is in use THEN it SHALL hand the reasoner a brief of fact ids / graph references, and the reasoner SHALL dereference them from the graph.
 3. WHEN the graph misses THEN hybrid retrieval (dense + lexical, reranked) over the local corpus SHALL be used; retrieved corpus text SHALL be marked as reference text, not as engagement fact.
+4. WHEN a brief is built for the reasoner THEN deterministic code (not the broker model) SHALL inline a **mandatory** section: the RoE constraints and scope status of every asset in question, every fact whose state decides a candidate or claim the answer depends on, and every `conflicted` or `stale` mark among them. The broker's pointer refs SHALL be supplementary only.
+5. IF the brief exceeds the reasoner's context budget THEN supplementary refs SHALL be trimmed first and mandatory items never; IF the mandatory section alone exceeds the budget THEN the answer SHALL say that it is incomplete.
+6. WHEN the deterministic precondition layer (R23.4–23.7) is proposed for promotion THEN it SHALL be compared on a fixed question set against (a) hybrid RAG only and (b) graph-first retrieval + RAG, measuring answer correctness, evidence coverage, unsupported assertions (guard flags), context tokens, latency, and peak memory. It SHALL be kept only if it beats (b) on correctness or unsupported assertions within the P2 latency and memory budgets; otherwise the result SHALL be recorded in `gaps.md` with a decision.
 
 ### Requirement 25 — General scope and distillation (P5 · gate: practice→live)
 1. WHEN the operator confirms a success THEN the Copilot SHALL propose a `general`-scope technique node with preconditions, stripped of engagement identifiers; it SHALL be written only after operator confirmation.
@@ -285,8 +296,8 @@ Source: Execution & Autonomy Blueprint (`blueprints/05_EXEC_AUTO.md`). Both capa
 |---|---|
 | **P0** | Real models load one at a time within 12 GB (peak recorded); interpretation meets N/M/K on the practice set with the real CVE mirror; ledger chain verifies; v1 data migrated; Hermes contract test green; widget spike items 1–6 recorded. |
 | **P1** | On ≥ 3 practice web targets: expected subdomains/endpoints found at the recorded bar; zero out-of-scope packets (allowlist log empty of in-scope violations, scope incidents explained); window and budgets honored; rate never above the profile; every finding has evidence; a bug-bounty report generated for a known finding with no grounding-guard flags. |
-| **P2** | Candidate feasibility flips correctly on a scripted `/found` sequence; attack-path suggestions contain zero out-of-scope targets and zero invented entities; retest records round-trip. **G-EXEC:** on the scripted candidate set, every run has a recorded confirmation; expected denies happen; a compound command hiding an out-of-scope target is denied (fail closed); each run is sandboxed, time-bounded, evidenced, and ledgered. |
-| **P3** | On ≥ 2 practice AD/network labs: expected AD paths and services found; pentest report with coverage appendix; pause/resume loses at most the in-flight intent; no cross-engagement leakage in a two-engagement test. |
+| **P2** | Candidate feasibility flips correctly on a scripted `/found` sequence; attack-path suggestions contain zero out-of-scope targets and zero invented entities; retest records round-trip; precondition evaluation returns the expected state for each scripted case (incl. `unknown` vs `unsatisfied`, AND/OR, `stale`); a retest `fixed` marks the expected dependents `stale`; the three-way retrieval comparison (R24.6) is recorded. **G-EXEC:** on the scripted candidate set, every run has a recorded confirmation; expected denies happen; a compound command hiding an out-of-scope target is denied (fail closed); each run is sandboxed, time-bounded, evidenced, and ledgered. |
+| **P3** | On ≥ 2 practice AD/network labs: expected AD paths and services found; pentest report with coverage appendix; pause/resume loses at most the in-flight intent; a replay of the `write` ledger rows rebuilds a graph equal to the live one (R9.6); no cross-engagement leakage in a two-engagement test. |
 | **P4** | **G-AUTO (practice only):** the armed loop refuses on a stubbed `kind = "real"` and refuses `promote auto.exploit` for real; on a known-solvable practice box it stops at the definition-of-done within budget, keeps every action in scope, interrupts for approval on a high-risk action, writes no general-scope knowledge, and leaves a complete ledger chain; an interrupted loop resumes from its checkpoint. |
 | **P5** | Each new module clears its own bar; long-haul run of ≥ 12 h on a practice target with flat query latency and no resource growth beyond caps. |
 
