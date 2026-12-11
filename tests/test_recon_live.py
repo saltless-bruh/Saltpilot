@@ -17,8 +17,8 @@ import threading
 
 import pytest
 
-from saltpilot.recon import build_network_recon, build_recon
-from saltpilot.store import GraphStore
+from surfacepilot.recon import build_network_recon, build_recon
+from surfacepilot.store import GraphStore
 
 pytestmark = pytest.mark.skipif(shutil.which("nmap") is None, reason="nmap not installed")
 

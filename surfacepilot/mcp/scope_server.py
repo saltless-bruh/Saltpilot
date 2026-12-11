@@ -12,7 +12,7 @@ from ..scope import ScopeGate
 
 def build_scope_server(engagement: Engagement) -> FastMCP:
     gate = ScopeGate(engagement.in_scope, engagement.out_of_scope)
-    server = FastMCP("saltpilot-scope")
+    server = FastMCP("surfacepilot-scope")
 
     @server.tool()
     def scope_check(asset: str) -> str:
@@ -36,7 +36,7 @@ def build_scope_server(engagement: Engagement) -> FastMCP:
 
 
 def main() -> None:  # entrypoint Hermes launches over stdio
-    engagement = load_engagement(os.environ.get("SALTPILOT_ENGAGEMENT", "engagement.toml"))
+    engagement = load_engagement(os.environ.get("SURFACEPILOT_ENGAGEMENT", "engagement.toml"))
     build_scope_server(engagement).run()
 
 

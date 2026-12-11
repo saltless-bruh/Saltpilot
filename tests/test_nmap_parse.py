@@ -9,9 +9,9 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from pathlib import Path
 
-from saltpilot.adapters.nmap import NmapAdapter
-from saltpilot.findings import Finding
-from saltpilot.workbench import RawOutput, ToolInvocation
+from surfacepilot.adapters.nmap import NmapAdapter
+from surfacepilot.findings import Finding
+from surfacepilot.workbench import RawOutput, ToolInvocation
 
 FIXTURES = Path(__file__).parent / "fixtures"
 

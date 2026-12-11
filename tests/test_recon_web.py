@@ -8,12 +8,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from saltpilot.adapters.httpx import HttpxAdapter
-from saltpilot.adapters.nmap import NmapAdapter
-from saltpilot.findings import Finding
-from saltpilot.recon import build_recon, web_feed
-from saltpilot.store import GraphStore
-from saltpilot.workbench import RawOutput, ReconOutcome, ToolStatus
+from surfacepilot.adapters.httpx import HttpxAdapter
+from surfacepilot.adapters.nmap import NmapAdapter
+from surfacepilot.findings import Finding
+from surfacepilot.recon import build_recon, web_feed
+from surfacepilot.store import GraphStore
+from surfacepilot.workbench import RawOutput, ReconOutcome, ToolStatus
 
 FIX = Path(__file__).parent / "fixtures"
 NMAP = (FIX / "nmap_localhost.xml").read_text()

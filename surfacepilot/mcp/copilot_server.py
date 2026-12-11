@@ -1,7 +1,7 @@
 """copilot-MCP — grounded question answering over the engagement graph (Task 6.5).
 
-Exposes `ask`, the v1 form of `saltpilot ask "<question>"` driven from the Hermes CLI. Retrieval and
-the deterministic grounding guard live in `saltpilot.query`; the reasoner is routed by engagement
+Exposes `ask`, the v1 form of `surfacepilot ask "<question>"` driven from the Hermes CLI. Retrieval and
+the deterministic grounding guard live in `surfacepilot.query`; the reasoner is routed by engagement
 kind (`build_model_provider`), so a real engagement answers locally and a practice one uses the
 cloud teacher with local fallback.
 """
@@ -19,7 +19,7 @@ from ..store import GraphStore
 
 
 def build_copilot_server(engagement: Engagement, store: GraphStore, model) -> FastMCP:
-    server = FastMCP("saltpilot-copilot")
+    server = FastMCP("surfacepilot-copilot")
     copilot = CopilotQuery(store, engagement.id)
 
     @server.tool()
@@ -44,8 +44,8 @@ def build_copilot_server(engagement: Engagement, store: GraphStore, model) -> Fa
 
 
 def main() -> None:  # entrypoint Hermes launches over stdio
-    engagement = load_engagement(os.environ.get("SALTPILOT_ENGAGEMENT", "engagement.toml"))
-    store = GraphStore(os.environ.get("SALTPILOT_DB", "engagement.sqlite"))
+    engagement = load_engagement(os.environ.get("SURFACEPILOT_ENGAGEMENT", "engagement.toml"))
+    store = GraphStore(os.environ.get("SURFACEPILOT_DB", "engagement.sqlite"))
     store.init_schema()
     model = build_model_provider(engagement)
     build_copilot_server(engagement, store, model).run()

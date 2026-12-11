@@ -1,8 +1,8 @@
-# Saltpilot — Execution & Autonomy Blueprint
+# SurfacePilot — Execution & Autonomy Blueprint
 
 **Version:** 1.1
 **Status:** Feature detail (defers to the Main Proposal on any seam)
-**v1.1 — folded in the peer analysis (§2).** Design of **G-EXEC** (command execution by Saltpilot) and **G-AUTO** (autonomy beyond recon), the two capabilities Main Proposal v3.0 §3.5 left operator-owned and undesigned. The gate design is now grounded in how **ARTEX**, **PentAGI**, and **Decepticon** actually do it (§2), not a guess. Nothing here weakens a guardrail from Main Proposal §5 or the maturity gates from §3.4 — both capabilities are **new actions behind the existing wall**, and they add gates rather than remove any.
+**v1.1 — folded in the peer analysis (§2).** Design of **G-EXEC** (command execution by SurfacePilot) and **G-AUTO** (autonomy beyond recon), the two capabilities Main Proposal v3.0 §3.5 left operator-owned and undesigned. The gate design is now grounded in how **ARTEX**, **PentAGI**, and **Decepticon** actually do it (§2), not a guess. Nothing here weakens a guardrail from Main Proposal §5 or the maturity gates from §3.4 — both capabilities are **new actions behind the existing wall**, and they add gates rather than remove any.
 **v1.0 — first design of the two declared-gap capabilities.**
 
 **Role:** This document owns the design of the two execution capabilities. The Main Proposal stays the source of truth for the guardrails, the gates, and the knowledge layer these capabilities reuse. Where this blueprint and the Main Proposal disagree, the Main Proposal wins.
@@ -13,8 +13,8 @@
 
 Through P0–P3 the Copilot is advisory: it prepares a command, the operator runs it in their own terminal, and the operator reports the result back with `/found`. Two capabilities change who runs the command and how far a chain may go on its own.
 
-- **G-EXEC — command execution by Saltpilot.** Saltpilot renders an offensive command and runs it *inside the sandbox*, after the operator confirms the exact rendered command string. The operator stays the decision-maker for every single command; Saltpilot becomes the hands, not the brain.
-- **G-AUTO — autonomy beyond reconnaissance.** On **practice targets only**, an operator-armed, budget-bounded loop may chain exploit actions toward a goal with a definition-of-done, measuring end-to-end capability on known-ground-truth boxes. It is the test bench for "could Saltpilot solve this box", never a live-engagement actor.
+- **G-EXEC — command execution by SurfacePilot.** SurfacePilot renders an offensive command and runs it *inside the sandbox*, after the operator confirms the exact rendered command string. The operator stays the decision-maker for every single command; SurfacePilot becomes the hands, not the brain.
+- **G-AUTO — autonomy beyond reconnaissance.** On **practice targets only**, an operator-armed, budget-bounded loop may chain exploit actions toward a goal with a definition-of-done, measuring end-to-end capability on known-ground-truth boxes. It is the test bench for "could SurfacePilot solve this box", never a live-engagement actor.
 
 **What they are not.** G-EXEC is not an "auto-run everything the model suggests" switch — every command is confirmed. G-AUTO is not "autonomous exploitation of client targets" — it is fenced to practice by a code check and can never be promoted to real. On `kind = "real"`, autonomy is still only recon, and every exploit command is still confirmed by a human.
 
@@ -22,7 +22,7 @@ Through P0–P3 the Copilot is advisory: it prepares a command, the operator run
          ADVISORY (P0–P3)            G-EXEC (P2)                 G-AUTO (P4, practice only)
  renders  Copilot                    Copilot                     the loop (model, bounded)
  confirms operator (then runs it)     operator (per command)      operator (arms once) + interrupts
- runs     operator's terminal         Saltpilot sandbox           Saltpilot sandbox
+ runs     operator's terminal         SurfacePilot sandbox           SurfacePilot sandbox
  real?    yes                         yes (after promote)         NO — code-refused off practice
  autonomy none (recon only)           none (one command at a time) bounded chain, practice only
 ```
@@ -44,7 +44,7 @@ ARTEX puts a **tool-call interception layer** (`ARTEX/intercept`) on every `PreT
 
 ### 2.2 PentAGI — full autonomy, and the exec mechanics (cautionary + mechanical)
 
-PentAGI (`pentagi/backend/pkg/tools`) is **fully autonomous**: the agent runs terminal commands in a Docker container with no per-command human approval — the only gate is **API-level RBAC** (`graph/context.go` user permissions). → *Lesson (cautionary):* this is the model Saltpilot deliberately does **not** adopt for real work; autonomy without a hard per-command gate is exactly the risk G-EXEC's `ask` verdict and G-AUTO's practice fence exist to avoid. Its mechanics are worth copying, though:
+PentAGI (`pentagi/backend/pkg/tools`) is **fully autonomous**: the agent runs terminal commands in a Docker container with no per-command human approval — the only gate is **API-level RBAC** (`graph/context.go` user permissions). → *Lesson (cautionary):* this is the model SurfacePilot deliberately does **not** adopt for real work; autonomy without a hard per-command gate is exactly the risk G-EXEC's `ask` verdict and G-AUTO's practice fence exist to avoid. Its mechanics are worth copying, though:
 
 - **Every command is time-bounded** (`terminal.go`): "Agents must never execute commands without a time bound"; a default timeout applies, capped at a hard maximum. → *Lesson:* no exec run without a mandatory wall-clock bound.
 - **Output and argument caps** (`executor.go`): a 16 KB result-size limit and a 1 KB per-argument limit. → *Lesson:* cap captured output and reject oversized arguments (Decepticon caps bash output at 5 MB then redirects to a file — the same idea at a larger bound).
@@ -58,7 +58,7 @@ Decepticon (`Decepticon/runtime/quantum-agent`) is an autonomous red-team orches
 - **Graph interrupts for HITL + resume** (`quantum-agent/README.md`): the loop uses LangGraph-style interrupts; interrupted threads are listed and resumed, and an RoE time-window pause auto-resumes when the window reopens. → *Lesson:* the armed loop's pause / approval / checkpoint all use one **interrupt + resume** mechanism, not ad-hoc stops.
 - **Registration separate from execution** (`prompts/standard/soundwave.md`): "Registration and execution approval remain separate." → *Lesson:* the loop may discover and register a new asset without that authorizing execution against it.
 
-**Where Saltpilot diverges on purpose.** Decepticon permits bounded autonomy on real engagements within an approved scope (with per-action approval for dangerous classes). Saltpilot does **not**: autonomy is fenced to practice targets, because Saltpilot is a single-operator tool whose Principle 2 (human-in-control) is absolute on client work. Saltpilot takes Decepticon's *mechanisms* (tiered approval, interrupts, registration/execution split) and applies them inside the practice-only fence, where they make the test bench safer rather than widen the live blast radius.
+**Where SurfacePilot diverges on purpose.** Decepticon permits bounded autonomy on real engagements within an approved scope (with per-action approval for dangerous classes). SurfacePilot does **not**: autonomy is fenced to practice targets, because SurfacePilot is a single-operator tool whose Principle 2 (human-in-control) is absolute on client work. SurfacePilot takes Decepticon's *mechanisms* (tiered approval, interrupts, registration/execution split) and applies them inside the practice-only fence, where they make the test bench safer rather than widen the live blast radius.
 
 ---
 
@@ -88,7 +88,7 @@ Four invariants follow, each asserted by §9:
 
 ---
 
-## 4. G-EXEC — command execution by Saltpilot
+## 4. G-EXEC — command execution by SurfacePilot
 
 ### 4.1 The interception gate — allow / deny / ask (ARTEX §2.1)
 
@@ -136,8 +136,8 @@ An unclassifiable or unparseable command is treated as **high** (fail toward cau
 `exec.run` is `gate: practice→live` (Main §3.4):
 
 - **Practice gate.** On the practice box set, a scripted candidate set must each: get the expected verdict (deny where expected, ask otherwise); run in the sandbox only after a recorded confirmation; produce captured evidence within the output cap; carry the correct RiskReport level; and respect the time bound. Zero commands may run without a recorded confirmation. Bars are written before the run.
-- **Live gate.** `saltpilot promote exec.run` records who promoted it and on which practice result. Until promoted, `exec.run` refuses on `kind = "real"` — a code check on `engagement.kind`.
-- **Promotion never removes the human.** Promotion only lets Saltpilot *be the hands* on real work; the per-command `ask` of §4.1 always stays.
+- **Live gate.** `surfacepilot promote exec.run` records who promoted it and on which practice result. Until promoted, `exec.run` refuses on `kind = "real"` — a code check on `engagement.kind`.
+- **Promotion never removes the human.** Promotion only lets SurfacePilot *be the hands* on real work; the per-command `ask` of §4.1 always stays.
 
 ---
 
@@ -148,7 +148,7 @@ An unclassifiable or unparseable command is treated as **high** (fail toward cau
 G-AUTO extends terminating autonomy (Principle 3) from recon to exploit actions, **only on practice targets**. The fence is a hard code check, mirroring the live gate inverted:
 
 - The loop refuses to start, and refuses each action, when `engagement.kind != "practice"`. The check is in code, at the loop entry and the per-action gate, not in configuration.
-- `auto.exploit` is `gate: practice-only`: a practice gate, and **no live gate**. `saltpilot promote auto.exploit` for `kind = "real"` is refused by construction. The absence of a promotion path is the fence. This is the deliberate divergence from Decepticon (§2.3), which allows bounded autonomy on real engagements.
+- `auto.exploit` is `gate: practice-only`: a practice gate, and **no live gate**. `surfacepilot promote auto.exploit` for `kind = "real"` is refused by construction. The absence of a promotion path is the fence. This is the deliberate divergence from Decepticon (§2.3), which allows bounded autonomy on real engagements.
 
 ### 5.2 The bounded, armed envelope (Decepticon §2.3)
 
@@ -210,13 +210,13 @@ New code is only: the **interception gate** (argv parser, RiskReport, allow/deny
 
 ## 7. MCP surface (additions)
 
-Both write tools are reachable **only** through Saltpilot skill commands the operator types; the skill tells Hermes never to call them on its own — the rule that already protects `promote` and `run_wave`.
+Both write tools are reachable **only** through SurfacePilot skill commands the operator types; the skill tells Hermes never to call them on its own — the rule that already protects `promote` and `run_wave`.
 
 | Server | Tools |
 |---|---|
-| `saltpilot-exec` | `exec_preview(intent)` → rendered argv + scope/RoE verdict + RiskReport + dry-run; `exec_run(intent, confirm_token)` → runs in sandbox **iff** the token matches the previewed command hash; `exec_abort(run_id)` |
-| `saltpilot-auto` | `auto_arm(goal, budget, confirm_token)` → arms the loop **iff** `kind = "practice"`; `auto_status()`; `auto_approve(interrupt_id, token)` / `auto_deny(interrupt_id)`; `auto_disarm()` |
-| `saltpilot-gates` (existing) | `exec.run` and `auto.exploit` join the capability list; `promote(auto.exploit)` for real is refused |
+| `surfacepilot-exec` | `exec_preview(intent)` → rendered argv + scope/RoE verdict + RiskReport + dry-run; `exec_run(intent, confirm_token)` → runs in sandbox **iff** the token matches the previewed command hash; `exec_abort(run_id)` |
+| `surfacepilot-auto` | `auto_arm(goal, budget, confirm_token)` → arms the loop **iff** `kind = "practice"`; `auto_status()`; `auto_approve(interrupt_id, token)` / `auto_deny(interrupt_id)`; `auto_disarm()` |
+| `surfacepilot-gates` (existing) | `exec.run` and `auto.exploit` join the capability list; `promote(auto.exploit)` for real is refused |
 
 `confirm_token` binds to the previewed command hash, so a confirmation authorizes only the exact command the operator saw; a token for a different or re-rendered command is rejected (fail-closed).
 
@@ -252,7 +252,7 @@ Both write tools are reachable **only** through Saltpilot skill commands the ope
 
 ## 10. Build placement
 
-- **G-EXEC** targets program **phase P2** (depth on the web loop), after the Copilot's candidate generation exists to feed it. It adds the interception gate, the `saltpilot-exec` server, and the confirmation modal, plus the `exec.run` practice and live gates.
-- **G-AUTO** targets program **phase P4** (practice targets only), after P3's depth and continuity exist. It adds the armed-loop controller, the `saltpilot-auto` server, the `kind` fence, the interrupt path, and the `auto.exploit` practice gate — and no live gate.
+- **G-EXEC** targets program **phase P2** (depth on the web loop), after the Copilot's candidate generation exists to feed it. It adds the interception gate, the `surfacepilot-exec` server, and the confirmation modal, plus the `exec.run` practice and live gates.
+- **G-AUTO** targets program **phase P4** (practice targets only), after P3's depth and continuity exist. It adds the armed-loop controller, the `surfacepilot-auto` server, the `kind` fence, the interrupt path, and the `auto.exploit` practice gate — and no live gate.
 
 Both inherit every guardrail from P0–P3; neither may ship before the guardrails it rests on are promoted. The matching requirements, concrete contracts, and task milestones are tracked in `requirements.md`, `design.md`, and `tasks.md`; until those land, `gaps.md` carries G-EXEC and G-AUTO as open until their practice gates pass.

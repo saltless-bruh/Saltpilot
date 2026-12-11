@@ -1,6 +1,6 @@
-# Saltpilot — Copilot Blueprint
+# SurfacePilot — Copilot Blueprint
 
-**Part of:** Saltpilot. The **Main Proposal** is the source of truth for the program-level view, the integration with the Auto-Recon Engine, and shared infrastructure; the **Knowledge-Architecture Blueprint** owns the knowledge layer (stores, scope model, retrieval, the five flows). This blueprint details one of Saltpilot's two features — the human-driven Copilot (depth).
+**Part of:** SurfacePilot. The **Main Proposal** is the source of truth for the program-level view, the integration with the Auto-Recon Engine, and shared infrastructure; the **Knowledge-Architecture Blueprint** owns the knowledge layer (stores, scope model, retrieval, the five flows). This blueprint details one of SurfacePilot's two features — the human-driven Copilot (depth).
 
 **Version:** 2.0
 **Status:** Design baseline
@@ -19,7 +19,7 @@
 **v1.11 — concrete three-model stack + broker pattern (§4):** named models — **Qwen3-4B** as the constant **broker/organizer** (both modes; reads the graph, emits a task-scoped brief of *pointers* not crammed facts), **Foundation-Sec-8B** as analyst/planner on real work, **DeepHat-V1-7B** as offense, **DeepSeek V4** as the cloud teacher on practice only. Two configs by engagement type: real = full local sec-stack (no cloud); practice = Qwen3 + V4. The broker is the constant; only the deep reasoner swaps (§7.8).
 **v1.12 — model sources + broker variant pinned (§4):** added GGUF download sources/quants — broker `unsloth/Qwen3-4B-Thinking-2507-GGUF` (UD-Q4_K_XL, ~2.5-3 GB), analyst `fdtn-ai/Foundation-Sec-8B-Reasoning-Q4_K_M-GGUF`, offense `mradermacher/DeepHat-V1-7B-GGUF`. Broker pinned to Qwen3-4B-Thinking-2507 (text-only, mature tooling) with Qwen3.5-4B-MTP as the benchmarked upgrade path and Qwen3-VL only if vision is wanted; note that 256K/1M context is KV-cache-bound to ~32-64K on the 3060. The Architecture-at-a-Glance stack diagram now reflects the broker stack.
 **v1.13 — full-read consistency pass:** fixed downstream sections the §4 rewrite missed — §4.2 "Net" summary, §8 graph_write gate (verification not confidence-threshold), §12.7 hardware, §13.6 observability (Foundation-Sec is primary on real work, not a "fallback"), §13.7 ceiling note, and a duplicated changelog sentence.
-**Lineage:** descends from the Auto-Pentest Framework / *Orchbiter* (see §2). **Program context & integration with the Auto-Recon Engine:** see the Saltpilot Main Proposal (source of truth).
+**Lineage:** descends from the Auto-Pentest Framework / *Orchbiter* (see §2). **Program context & integration with the Auto-Recon Engine:** see the SurfacePilot Main Proposal (source of truth).
 
 ---
 
@@ -132,7 +132,7 @@ This is a deliberate inversion of the auto-pentest design center. The auto-pente
 - Turning evidence into deliverables: **retest records** and **reports** for bug-bounty submissions and pentest clients (§7.10, §7.11).
 
 **Out of scope (not designed in this blueprint)**
-- Command execution by Saltpilot against a target (**G-EXEC**, P2) and autonomy beyond reconnaissance (**G-AUTO**, P4, practice only) — designed in the Execution & Autonomy Blueprint (`05_EXEC_AUTO.md`), not in the Copilot. The Copilot prepares commands; G-EXEC runs them behind the interception gate.
+- Command execution by SurfacePilot against a target (**G-EXEC**, P2) and autonomy beyond reconnaissance (**G-AUTO**, P4, practice only) — designed in the Execution & Autonomy Blueprint (`05_EXEC_AUTO.md`), not in the Copilot. The Copilot prepares commands; G-EXEC runs them behind the interception gate.
 - Self-directed replanning, loop detection, emergency-intervention protocols.
 - Acting on a target without an explicit operator action.
 
@@ -190,17 +190,17 @@ The Copilot is not competing on surface area — staying small *is* the strategy
 
 ### 2.2 The wider field (v2.0 comparison) and what was adopted
 
-A December 2026 comparison against five open-source projects informed v2.0. Saltpilot is a personal tool, so only lessons that improve daily work were adopted; features that exist to market a product were left out.
+A December 2026 comparison against five open-source projects informed v2.0. SurfacePilot is a personal tool, so only lessons that improve daily work were adopted; features that exist to market a product were left out.
 
-| Project | What it is | Adopted into Saltpilot | Not adopted (and why) |
+| Project | What it is | Adopted into SurfacePilot | Not adopted (and why) |
 |---|---|---|---|
 | **PentAGI** | Autonomous multi-agent pentest platform (Go/React, pgvector, Neo4j) | Per-role model tests (`ctester` idea → §13.5); LLM-call tracing (→ the decision ledger, §13.6); chain summarization (§5.1) | Heavy observability stack, many providers, web UI — a solo local tool does not need them |
 | **ARTEX** | Planner/worker autonomous pentest with evidence-bound findings | Asset graph + exploration graph with anchors (Knowledge §3.1); evidence capture by recording proxy (Auto-Recon §5.8); noise governor + budgets (Auto-Recon §6.1); egress guard idea (Main §5); retest *status* vocabulary (§7.10) | Multi-provider worker rotation; team features |
-| **Decepticon** | Autonomous red-team agent (LangGraph, Kali sandbox) | Two-network sandbox isolation (Main §5); RoE as a machine-checked file with an authorized window; scanner-artifact ingest into the graph | Public benchmark leaderboard — Saltpilot measures privately on its own practice set |
-| **AiSOC** | Defensive SOC platform | Replayable decision ledger (§13.6); an honest "what actually works" audit discipline (already Saltpilot's `gaps.md`); CISA KEV feed on by default (§12.4) | Signed evidence bundles — a hash chain is enough for one operator |
+| **Decepticon** | Autonomous red-team agent (LangGraph, Kali sandbox) | Two-network sandbox isolation (Main §5); RoE as a machine-checked file with an authorized window; scanner-artifact ingest into the graph | Public benchmark leaderboard — SurfacePilot measures privately on its own practice set |
+| **AiSOC** | Defensive SOC platform | Replayable decision ledger (§13.6); an honest "what actually works" audit discipline (already SurfacePilot's `gaps.md`); CISA KEV feed on by default (§12.4) | Signed evidence bundles — a hash chain is enough for one operator |
 | **0security** | Code / AI-app security scanner | Label model-only leads as *not verified* (the grounding guard and quarantine already do this; reports carry the label, §7.11) | CI integrations, enterprise policy distribution |
 
-Saltpilot's own differentiators stay: precondition-indexed knowledge with negative knowledge (§6), deterministic validation after every model claim (CVE validator, grounding guard), a single consumer GPU with no cloud on real work, and the human-driven depth loop.
+SurfacePilot's own differentiators stay: precondition-indexed knowledge with negative knowledge (§6), deterministic validation after every model claim (CVE validator, grounding guard), a single consumer GPU with no cloud on real work, and the human-driven depth loop.
 
 ---
 
@@ -482,7 +482,7 @@ The engagement graph is a **living, shared model** that both the recon engine (b
 
 This **enrichment** channel is distinct from **steering** (Main Proposal §3.3): steering aims the scanners; enrichment feeds the model. Both keep the operator in control — enrichment never auto-acts on the finding, it confirms and records it so the paths get clearer.
 
-### 7.10 Retest records (the operator re-checks; Saltpilot remembers)
+### 7.10 Retest records (the operator re-checks; SurfacePilot remembers)
 
 Bug-bounty triage and pentest remediation both ask the same question later: *is it still there?* The operator re-checks a finding; the Copilot keeps the record:
 
@@ -497,7 +497,7 @@ The report is what a bug-bounty program or a pentest client actually receives. I
 
 - **Bug-bounty report (P1)** — one finding per report: title, asset, severity (CVSS vector computed from operator-confirmed fields), summary, **steps to reproduce** (from the operator's recorded steps), **evidence** (the captured request/response by hash, masked where `sensitive`), impact, and suggested remediation. Output: Markdown ready to paste into a program's submission form.
 - **Pentest report (P3)** — executive summary, scope and RoE (window, exclusions), methodology and **coverage appendix** (from the exploration graph: what was tested, what was skipped and why), findings ordered by severity with evidence and **retest status**, and appendices. Output: Markdown, plus PDF through a local converter (pandoc).
-- **Generation rules.** (1) A finding without evidence is refused or moved to an "unverified observations" appendix (Main Proposal Principle 10). (2) Model-written prose (summary, impact, remediation) passes the grounding guard (§7) — every host, port, CVE, and parameter it names must exist in the graph. (3) Model-only leads are labeled **not verified** (learned from 0security). (4) The operator reviews and edits before anything leaves the box; Saltpilot never submits a report.
+- **Generation rules.** (1) A finding without evidence is refused or moved to an "unverified observations" appendix (Main Proposal Principle 10). (2) Model-written prose (summary, impact, remediation) passes the grounding guard (§7) — every host, port, CVE, and parameter it names must exist in the graph. (3) Model-only leads are labeled **not verified** (learned from 0security). (4) The operator reviews and edits before anything leaves the box; SurfacePilot never submits a report.
 
 ---
 
@@ -732,7 +732,7 @@ The Copilot's build follows the program phases (Main Proposal §9; milestones in
 | **P3** | Pentest report incl. coverage appendix and retest status (§7.11); engagement-state resume across sessions (§5.1); AD-focused skills (§9). |
 | **P5** | Distillation into general scope and curation (§13.1); skill refinement; the remaining long-haul pieces (§4.4). |
 
-Command execution by Saltpilot and autonomy beyond recon are not in any row here: they are G-EXEC / G-AUTO, designed in the Execution & Autonomy Blueprint (`05_EXEC_AUTO.md`).
+Command execution by SurfacePilot and autonomy beyond recon are not in any row here: they are G-EXEC / G-AUTO, designed in the Execution & Autonomy Blueprint (`05_EXEC_AUTO.md`).
 
 ---
 

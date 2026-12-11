@@ -1,4 +1,4 @@
-# Saltpilot — Design (full program, v2)
+# SurfacePilot — Design (full program, v2)
 
 ## Overview
 
@@ -14,21 +14,21 @@ Requirements are referenced as `[R#]` (`requirements.md`). Blueprint sections ar
  hermes --tui ── transcript + composer (Copilot conversation)
       │            └── widgets (~/.hermes/tui-widgets/*.mjs) ◀── state channel (read-only)
       ▼
- HERMES (pinned) ── skill: saltpilot (commands /engage-confirm /deep /found /retest /report …)
+ HERMES (pinned) ── skill: surfacepilot (commands /engage-confirm /deep /found /retest /report …)
       │  MCP (stdio)
-      ├─► saltpilot-scope     RoE · ScopeGate · window · budgets · program rules
-      ├─► saltpilot-recon     WaveRunner → Workbenches → SandboxRunner (Docker, egress allowlist)
+      ├─► surfacepilot-scope     RoE · ScopeGate · window · budgets · program rules
+      ├─► surfacepilot-recon     WaveRunner → Workbenches → SandboxRunner (Docker, egress allowlist)
       │                        ├─ NoiseGovernor (rendered flags + proxy pacing)
       │                        ├─ RecordingProxy (mitmproxy dump) → EvidenceStore
       │                        └─ normalize → filter → interpret (CveValidator: OSV/NVD + KEV)
-      ├─► saltpilot-graph     GraphStore v2: asset graph · exploration graph · anchors · precondition model
-      ├─► saltpilot-copilot   ask (broker → reasoner → ground_guard) · paths · found · retest · report
-      ├─► saltpilot-cve       cve_lookup · kev
-      ├─► saltpilot-evidence  get · for_node
-      └─► saltpilot-ledger    trace · coverage · verify
+      ├─► surfacepilot-graph     GraphStore v2: asset graph · exploration graph · anchors · precondition model
+      ├─► surfacepilot-copilot   ask (broker → reasoner → ground_guard) · paths · found · retest · report
+      ├─► surfacepilot-cve       cve_lookup · kev
+      ├─► surfacepilot-evidence  get · for_node
+      └─► surfacepilot-ledger    trace · coverage · verify
       │
       ├─ Ledger (append-only, hash-chained) ◀── every model call + tool run
-      ├─ StatePublisher ──▶ ~/.saltpilot/state/<engagement>*.json (or state.sock)
+      ├─ StatePublisher ──▶ ~/.surfacepilot/state/<engagement>*.json (or state.sock)
       └─ Gates (practice set · promotions · demotions)
 
  Ollama (one local model resident) · DeepSeek V4 (practice only) · Docker (sandbox network)
@@ -41,7 +41,7 @@ Requirements are referenced as `[R#]` (`requirements.md`). Blueprint sections ar
 ## Package layout
 
 ```text
-saltpilot/
+surfacepilot/
   config.py            engagement.toml v2 → Engagement + RoE              (v1, extended)
   scope.py             ScopeGate                                           (v1, unchanged)
   roe.py               RoE, RoEVerdict, window/budget/program-rule checks  (P1)
@@ -149,7 +149,7 @@ class EgressAllowlist:
 
 class SandboxRunner:
     def ensure(self, engagement_id: str, allow: EgressAllowlist) -> None:
-        """Start/refresh the sandbox container on network `saltpilot-sandbox-<eid>` with egress
+        """Start/refresh the sandbox container on network `surfacepilot-sandbox-<eid>` with egress
         limited to `allow` (+ resolver IPs). Mechanism: Hermes Docker backend + egress proxy if it
         can express a destination allowlist; else nftables rules on the network bridge (decided in
         P1 by test, gap G-NET1). Raises SandboxUnavailable → caller refuses active recon."""
@@ -157,8 +157,8 @@ class SandboxRunner:
         """Exec argv inside the sandbox (no shell), stdout/stderr captured, hard timeout, reaped."""
     def drops(self, since: datetime) -> list[EgressDrop]   # scope incidents from the firewall log
 ```
-- The sandbox network has no route to the host's Saltpilot stores, Ollama, or other local services [R4.5].
-- v1's in-process subprocess path stays for unit tests only, behind `SALTPILOT_SANDBOX=off`, and is refused when `kind = "real"`.
+- The sandbox network has no route to the host's SurfacePilot stores, Ollama, or other local services [R4.5].
+- v1's in-process subprocess path stays for unit tests only, behind `SURFACEPILOT_SANDBOX=off`, and is refused when `kind = "real"`.
 
 ### 4. Workbench (extended)  [R11]
 
@@ -200,13 +200,13 @@ class WaveRunner:
 
 ```python
 class EvidenceStore:
-    root: Path                                         # ~/.saltpilot/engagements/<eid>/evidence/
+    root: Path                                         # ~/.surfacepilot/engagements/<eid>/evidence/
     def put(self, data: bytes, kind: str, meta: dict) -> str:      # returns "sha256:<hex>"; idempotent
     def get(self, ref: str, unmask: bool = False) -> EvidenceItem
     def link(self, ref: str, node_id: int) -> None                 # evidence_link row
 
 class RecordingProxy:
-    """mitmproxy in the sandbox network, with a Saltpilot addon that: (1) applies NoiseGovernor
+    """mitmproxy in the sandbox network, with a SurfacePilot addon that: (1) applies NoiseGovernor
     pacing per host, (2) injects ProgramRules.required_headers, (3) writes each request/response
     pair to EvidenceStore (bodies capped at EVIDENCE_BODY_CAP, original length recorded),
     (4) marks secrets (Authorization, Set-Cookie, token-like values) as sensitive, (5) tags each
@@ -338,7 +338,7 @@ class ReportBuilder:
     def bug_bounty(self, finding_id: int) -> Report       # Markdown
     def pentest(self, eng: str) -> Report                 # Markdown (+ PDF via pandoc if installed)
 ```
-- Report templates are Jinja2 files in `saltpilot/report_templates/`; model-written fields (summary, impact, remediation) pass `ground_guard`; findings without evidence move to the "unverified observations" section [R30.3–30.4].
+- Report templates are Jinja2 files in `surfacepilot/report_templates/`; model-written fields (summary, impact, remediation) pass `ground_guard`; findings without evidence move to the "unverified observations" section [R30.3–30.4].
 
 ### 13. StatePublisher and widgets  [R32]
 
@@ -408,18 +408,18 @@ class Budget:
 
 | Server | Tools |
 |---|---|
-| `saltpilot-scope` | `scope_check(asset)`, `resolve_and_gate(target)` (v1); `roe_status()`, `roe_check(intent, params)` |
-| `saltpilot-recon` | `run_recon(target)` (v1); `run_wave(wave, plan?)`, `deep(asset)`, `retry_intent(id)`, `pause()`, `resume()`, `intent_catalog()` |
-| `saltpilot-graph` | `graph_query`, `graph_findings` (v1); `assets(kind?)`, `coverage(asset?)`, `candidates(asset?)`, `node(id)`, `neighbors(id, edge?)` |
-| `saltpilot-copilot` | `ask(question)` (v1); `paths(goal?)`, `found(fact, verification)`, `retest(finding, outcome, note)`, `report(kind, ref?)`, `digest()`, `handoff()` |
-| `saltpilot-cve` | `cve_lookup(id)`, `cve_search(keyword)`, `kev(id)`, `vulndata_status()` |
-| `saltpilot-evidence` | `evidence_get(ref, unmask=false)`, `evidence_for(node_id)` |
-| `saltpilot-ledger` | `trace(ref)`, `ledger_verify()` |
-| `saltpilot-gates` | `gate_run(capability)`, `gate_status()`, `promote(capability)` (`promote(auto.exploit)` for real is refused) |
-| `saltpilot-exec` | `exec_preview(intent)`, `exec_run(intent, confirm_token)`, `exec_abort(run_id)` — G-EXEC [R35] |
-| `saltpilot-auto` | `auto_arm(goal, budget, confirm_token)`, `auto_status()`, `auto_approve(interrupt_id, token)`, `auto_deny(interrupt_id)`, `auto_disarm()` — G-AUTO [R36] |
+| `surfacepilot-scope` | `scope_check(asset)`, `resolve_and_gate(target)` (v1); `roe_status()`, `roe_check(intent, params)` |
+| `surfacepilot-recon` | `run_recon(target)` (v1); `run_wave(wave, plan?)`, `deep(asset)`, `retry_intent(id)`, `pause()`, `resume()`, `intent_catalog()` |
+| `surfacepilot-graph` | `graph_query`, `graph_findings` (v1); `assets(kind?)`, `coverage(asset?)`, `candidates(asset?)`, `node(id)`, `neighbors(id, edge?)` |
+| `surfacepilot-copilot` | `ask(question)` (v1); `paths(goal?)`, `found(fact, verification)`, `retest(finding, outcome, note)`, `report(kind, ref?)`, `digest()`, `handoff()` |
+| `surfacepilot-cve` | `cve_lookup(id)`, `cve_search(keyword)`, `kev(id)`, `vulndata_status()` |
+| `surfacepilot-evidence` | `evidence_get(ref, unmask=false)`, `evidence_for(node_id)` |
+| `surfacepilot-ledger` | `trace(ref)`, `ledger_verify()` |
+| `surfacepilot-gates` | `gate_run(capability)`, `gate_status()`, `promote(capability)` (`promote(auto.exploit)` for real is refused) |
+| `surfacepilot-exec` | `exec_preview(intent)`, `exec_run(intent, confirm_token)`, `exec_abort(run_id)` — G-EXEC [R35] |
+| `surfacepilot-auto` | `auto_arm(goal, budget, confirm_token)`, `auto_status()`, `auto_approve(interrupt_id, token)`, `auto_deny(interrupt_id)`, `auto_disarm()` — G-AUTO [R36] |
 
-Write tools (`found`, `retest`, `promote`, `run_wave`, `deep`, `exec_run`, `auto_arm`) are only reachable through Saltpilot skill commands the operator types; the skill tells Hermes never to call `promote`, `exec_run`, or `auto_arm` on its own.
+Write tools (`found`, `retest`, `promote`, `run_wave`, `deep`, `exec_run`, `auto_arm`) are only reachable through SurfacePilot skill commands the operator types; the skill tells Hermes never to call `promote`, `exec_run`, or `auto_arm` on its own.
 
 ---
 
@@ -430,7 +430,7 @@ Write tools (`found`, `retest`, `promote`, `run_wave`, `deep`, `exec_run`, `auto
 
 ### SQLite schema v2 (per-engagement DB + one global DB)
 
-Per-engagement database `~/.saltpilot/engagements/<eid>/graph.sqlite` (isolation by file [R31.4]); global database `~/.saltpilot/global.sqlite` for vulnerability data, general scope, promotions, and gate results.
+Per-engagement database `~/.surfacepilot/engagements/<eid>/graph.sqlite` (isolation by file [R31.4]); global database `~/.surfacepilot/global.sqlite` for vulnerability data, general scope, promotions, and gate results.
 
 ```sql
 -- migrations/002_v2.sql  (v1 tables kept; columns added; new tables)
@@ -558,7 +558,7 @@ cves = ["CVE-2021-23017"]
 Execution-capability gates add three tables (used in `evals/practice_set.toml`):
 - `[[target.exec_candidate]]` — a scripted command for `exec.run`: `cmd`, `expect_verdict` (`allow`/`deny`/`ask`), `expect_risk` (`low`/`medium`/`high`), optional `expect_run` (`ran`/`refused_hash_mismatch`/`timed_out`) [R35].
 - `[target.auto]` — an `auto.exploit` box: `goal`, `definition_of_done`, `objective_proof`, `budget = {max_actions, max_wallclock_s, max_depth}`, `expect_high_risk_action` [R36].
-- `[gate."exec.run"]` / `[gate."auto.exploit"]` — cross-target aggregate bars (e.g. `reaches_objective = {n, m}`), read by `saltpilot gate run <capability>`.
+- `[gate."exec.run"]` / `[gate."auto.exploit"]` — cross-target aggregate bars (e.g. `reaches_objective = {n, m}`), read by `surfacepilot gate run <capability>`.
 
 ---
 
@@ -596,7 +596,7 @@ Principle (unchanged from v1): **degrade coverage, never correctness** — and n
 4. **Unit — model-side guards.** CVE validator with OSV version ranges; ground guard incl. new entity types; report generation refuses evidence-less findings.
 5. **Integration — sandbox.** A local lab container on the sandbox network: in-scope request succeeds; an out-of-scope request (and a redirect to one) is dropped and logged.
 6. **Integration — waves.** W0→W1→W2 against a local lab web app: expected endpoints, evidence for each finding, coverage complete, rate never above the profile (measured at the proxy).
-7. **Practice gates.** `saltpilot gate run <capability>` against `evals/practice_set.toml`; results stored and shown in `docs/VALIDATION.md`.
+7. **Practice gates.** `surfacepilot gate run <capability>` against `evals/practice_set.toml`; results stored and shown in `docs/VALIDATION.md`.
 8. **Seat suites.** Per-seat model tests on the reference box (`evals/models/`).
 9. **Hermes contract test.** Run on every Hermes pin change (`hermes.lock`).
 10. **Widgets.** `tsc --noEmit` + a headless render test of each widget against fixture snapshots (Ink test renderer from the pinned Hermes TUI dev dependencies), and the P0 spike checklist (TUI Blueprint §8).
@@ -607,13 +607,13 @@ Principle (unchanged from v1): **degrade coverage, never correctness** — and n
 15. **Mandatory brief.** A brief under a tiny budget keeps every mandatory item and drops refs; a mandatory overflow makes the answer say it is incomplete [R24.4, R24.5].
 16. **Invalidation.** A retest `fixed` marks exactly the expected downstream nodes `stale` (fixture graph with a cycle), writes `invalidation` and ledger rows, deletes nothing [R20.5].
 17. **Replay.** Rebuild from `write` rows equals the live graph after a scripted mix of recon, `/found`, `/retest`, and invalidation writes [R9.6].
-18. **Retrieval comparison.** `saltpilot eval retrieval` runs the fixed question set (`evals/questions.toml`) through (a) hybrid RAG, (b) graph + RAG, (c) graph + `evaluate()` + RAG, and records correctness, evidence coverage, guard flags, context tokens, latency, peak memory in `docs/VALIDATION.md` [R24.6].
+18. **Retrieval comparison.** `surfacepilot eval retrieval` runs the fixed question set (`evals/questions.toml`) through (a) hybrid RAG, (b) graph + RAG, (c) graph + `evaluate()` + RAG, and records correctness, evidence coverage, guard flags, context tokens, latency, peak memory in `docs/VALIDATION.md` [R24.6].
 
 ---
 
 ## Execution capabilities — contracts above
 
-- **G-EXEC** — command execution by Saltpilot: components §14 (InterceptionGate, RiskReport, ExecRunner), MCP `saltpilot-exec`, tests 12 [R35].
-- **G-AUTO** — autonomy beyond recon (practice targets only): component §15 (AutoLoop), MCP `saltpilot-auto`, tests 13 [R36].
+- **G-EXEC** — command execution by SurfacePilot: components §14 (InterceptionGate, RiskReport, ExecRunner), MCP `surfacepilot-exec`, tests 12 [R35].
+- **G-AUTO** — autonomy beyond recon (practice targets only): component §15 (AutoLoop), MCP `surfacepilot-auto`, tests 13 [R36].
 
 Both are designed in `blueprints/05_EXEC_AUTO.md` and add gates only; neither weakens a guardrail above (RoE, sandbox, allowlist, ledger, gates). `exec.run` is `practice→live`; `auto.exploit` is `practice-only` with no live gate.

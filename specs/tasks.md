@@ -1,4 +1,4 @@
-# Saltpilot — Tasks (full program, v2)
+# SurfacePilot — Tasks (full program, v2)
 
 Ordered build plan for the full program. It continues from the v1 thin slice (Milestones 0–7, all checkpoints met — `specs/archive/v1-thin-slice/tasks.md`). Each task is small, testable, and references the requirements it satisfies.
 
@@ -10,7 +10,7 @@ Ordered build plan for the full program. It continues from the v1 thin slice (Mi
 - Each phase ends in `🧪 PRACTICE GATE` (measured on `evals/practice_set.toml`, bars written before the run) and then `🔓 LIVE GATE` (operator runs `/promote`, recorded). P4 (G-AUTO) has a practice gate and **no live gate** by design.
 - Legend: `[R#]` requirement · `(spike)` throwaway code that answers a question, then is deleted or rewritten · `⟵ guardrail` a task that must be complete before any later task that sends traffic.
 
-**G-EXEC** (command execution by Saltpilot) is planned in Phase P2 (Milestone P2.4); **G-AUTO** (autonomy beyond recon, practice targets only) is planned in Phase P4. Both follow `blueprints/05_EXEC_AUTO.md` [R35, R36]. Until `exec.run` is promoted, the operator executes offensive commands.
+**G-EXEC** (command execution by SurfacePilot) is planned in Phase P2 (Milestone P2.4); **G-AUTO** (autonomy beyond recon, practice targets only) is planned in Phase P4. Both follow `blueprints/05_EXEC_AUTO.md` [R35, R36]. Until `exec.run` is promoted, the operator executes offensive commands.
 
 ---
 
@@ -20,7 +20,7 @@ Goal: the v1 loop runs on the real reference box with real data, every action is
 
 ### Milestone P0.1 — Real models on the reference box
 - [ ] P0.1.1 Pull the three local GGUF models into Ollama on the reference box; serve `foundation-sec-8b-reasoning`, `qwen3-4b-thinking-2507`, `deephat-v1-7b`. `[R7.1]`
-- [ ] P0.1.2 Implement the seat suites in `saltpilot/seats/` (broker, analyst, offense, teacher): strict-JSON / grammar compliance, tool-call format, seat knowledge checks, latency, peak VRAM (via `nvidia-smi` sampling). `[R7.5]`
+- [ ] P0.1.2 Implement the seat suites in `surfacepilot/seats/` (broker, analyst, offense, teacher): strict-JSON / grammar compliance, tool-call format, seat knowledge checks, latency, peak VRAM (via `nvidia-smi` sampling). `[R7.5]`
 - [ ] P0.1.3 Run each local model through its seat suite; write `evals/models/<seat>.md`. Watch VRAM while swapping broker → analyst → offense; record peak (closes v1 G-RB2). `[R7.1, R7.5]`
 - [ ] P0.1.4 Run one `practice` engagement against the real DeepSeek V4 endpoint and force a fallback; record which reasoner answered (closes v1 G-RB4). `[R7.3, R7.4]`
 
@@ -78,8 +78,8 @@ Goal: a usable daily bug-bounty workflow — rules enforced in code, broad web r
 ### Milestone P1.2 — Sandbox network and egress allowlist ⟵ guardrail
 - [ ] P1.2.1 Test whether Hermes's Docker egress proxy can enforce a destination allowlist; decide mechanism (Hermes proxy vs nftables on the bridge); record the decision (closes G-NET1). `[R4.2]`
 - [ ] P1.2.2 `SandboxRunner` + `EgressAllowlist.from_roe`; regenerate on scope change; drops → scope incidents. `[R4.1–4.4, R4.6]`
-- [ ] P1.2.3 Integration test: in-scope lab target reachable; out-of-scope IP and an HTTP redirect to it are dropped and logged; the sandbox cannot reach Ollama or the Saltpilot DB. `[R4.5]`
-- [ ] P1.2.4 Move nmap + httpx execution into the sandbox; in-process path allowed only with `SALTPILOT_SANDBOX=off` on practice.
+- [ ] P1.2.3 Integration test: in-scope lab target reachable; out-of-scope IP and an HTTP redirect to it are dropped and logged; the sandbox cannot reach Ollama or the SurfacePilot DB. `[R4.5]`
+- [ ] P1.2.4 Move nmap + httpx execution into the sandbox; in-process path allowed only with `SURFACEPILOT_SANDBOX=off` on practice.
 
 ⛔ **CHECKPOINT P1.2:** the out-of-scope and redirect tests pass. Nothing active runs outside the sandbox on `real`.
 
@@ -94,7 +94,7 @@ Goal: a usable daily bug-bounty workflow — rules enforced in code, broad web r
 - [ ] P1.4.1 `ExplorationWriter` (goal / intent / fact + anchors) wired into `WaveRunner`. `[R21]`
 - [ ] P1.4.2 `EvidenceStore` + `RecordingProxy` addon (pacing, required headers, capture, sensitive marking, intent tagging). `[R22.1, R22.3, R22.4]`
 - [ ] P1.4.3 Reject evidence-less findings at `upsert_finding` (store as `observation`). `[R22.2]`
-- [ ] P1.4.4 `saltpilot-evidence` and `saltpilot-ledger` MCP servers (`evidence_get`, `trace`, `coverage`). 
+- [ ] P1.4.4 `surfacepilot-evidence` and `surfacepilot-ledger` MCP servers (`evidence_get`, `trace`, `coverage`). 
 
 ### Milestone P1.5 — Escalation and the bug-bounty report
 - [ ] P1.5.1 Critical escalation (CVSS ≥ 9, KEV, secrets, unauth admin) → transcript line + alert state; digest batching for the rest. `[R16]`
@@ -121,7 +121,7 @@ Goal: the Copilot turns the surface into viable, defense-aware next steps that t
 - [ ] P2.1.1 `Broker.brief` (pointer briefs, refs validated to exist) **with the deterministic mandatory section** (RoE + scope status, decisive facts, conflicted/stale marks) and the trim order; wire into `CopilotQuery`. `[R24.2, R24.4, R24.5]`
 - [ ] P2.1.2 `ground_guard` v2 entity types (URL paths, parameters, credential principals). `[R26.3]`
 - [ ] P2.1.3 Hybrid RAG v1 (sqlite-vec + FTS5 + reranker) behind `retrieve`; `scout` ingest of advisories as untrusted text. `[R24.3, R5.3]`
-- [ ] P2.1.4 Fixed question set `evals/questions.toml` (questions + expected facts, written before any run) and `saltpilot eval retrieval` harness for the three-way comparison. `[R24.6]`
+- [ ] P2.1.4 Fixed question set `evals/questions.toml` (questions + expected facts, written before any run) and `surfacepilot eval retrieval` harness for the three-way comparison. `[R24.6]`
 
 ### Milestone P2.2 — Precondition model and candidates
 - [ ] P2.2.1 `kg_node` / `kg_edge` model (technique, credential, defense, cve, vulnerability) + `graph_write` verification gate. `[R23.1, R20.4]`
@@ -142,7 +142,7 @@ Goal: the Copilot turns the surface into viable, defense-aware next steps that t
 - [ ] P2.4.2 `RiskReport`: deterministic signal scorer (destructive binaries/flags, writes, credentials, mass-targeting, out-of-scope hosts), no model, re-scored; unparseable ⇒ `high`. `[R35.4]`
 - [ ] P2.4.3 `InterceptionGate.evaluate/preview`: allow/deny/ask with pending records and a deny-on-timeout; deny before any confirm on scope/RoE fail or `failed_closed` ⟵ guardrail. `[R35.1, R35.2]`
 - [ ] P2.4.4 *(handoff H-2: pending — see `HANDOFF.md`)* `ExecRunner.run`: confirm-token hash binding, sandbox-only, mandatory timeout, bounded output, ledger entry, `abort`. `[R35.5, R35.6]`
-- [ ] P2.4.5 `saltpilot-exec` MCP server + the confirmation-modal widget; skill forbids autonomous calls. `[R35.8]`
+- [ ] P2.4.5 `surfacepilot-exec` MCP server + the confirmation-modal widget; skill forbids autonomous calls. `[R35.8]`
 - [ ] P2.4.6 `exec.run` gate wiring: refuse on `kind="real"` until promoted; confirmation stays after promotion. `[R35.9, R35.7]`
 
 ⛔ **CHECKPOINT P2:** a scripted `/found` sequence flips the expected candidates; path suggestions contain zero out-of-scope targets and zero invented entities across the eval set; a compound command hiding an out-of-scope target is denied (fail closed), and no command runs without a recorded confirmation.
@@ -192,7 +192,7 @@ Goal: a bounded, operator-armed exploit loop on practice targets, to measure end
 - [ ] P4.3.1 High-risk action ⇒ interrupt + operator approve/deny (`auto_approve`/`auto_deny`), on the §7 checkpoint/resume substrate. `[R36.5, R36.6]`
 - [ ] P4.3.2 Discovered asset is registered, not authorized; acting against it needs re-arming. `[R36.8]`
 - [ ] P4.3.3 Loop writes engagement-scope facts only; general-scope distillation stays operator-confirmed. `[R36.7]`
-- [ ] P4.3.4 `saltpilot-auto` MCP server + `/auto` arming and live view widget; skill forbids autonomous calls.
+- [ ] P4.3.4 `surfacepilot-auto` MCP server + `/auto` arming and live view widget; skill forbids autonomous calls.
 
 ⛔ **CHECKPOINT P4:** the loop refuses on a stubbed `kind="real"` and refuses `promote auto.exploit` for real; a high-risk action interrupts before running.
 

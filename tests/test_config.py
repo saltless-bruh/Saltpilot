@@ -6,7 +6,7 @@ import textwrap
 
 import pytest
 
-from saltpilot.config import ConfigError, Engagement, load_engagement
+from surfacepilot.config import ConfigError, Engagement, load_engagement
 
 VALID = """
 [engagement]

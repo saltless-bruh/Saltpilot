@@ -7,8 +7,8 @@ not duplicates).
 
 from __future__ import annotations
 
-from saltpilot.findings import Finding
-from saltpilot.normalize import build_alias_map, canonicalize_host, dedup, normalize
+from surfacepilot.findings import Finding
+from surfacepilot.normalize import build_alias_map, canonicalize_host, dedup, normalize
 
 
 def _finding(host, port, *, service="http", tool="nmap", confidence=0.9, raw_ref="r", detail=None):

@@ -155,13 +155,13 @@ def build_cve_validator(spec: str | None = None) -> CveValidator:
     """Resolve a CVE source from a spec/path or env, else a fail-safe empty source.
 
     - a path to a JSON mirror -> JsonCveSource
-    - 'nvd_local' (or None) -> SALTPILOT_CVE_DB if set, else EmptyCveSource (drops all, fail-safe)
+    - 'nvd_local' (or None) -> SURFACEPILOT_CVE_DB if set, else EmptyCveSource (drops all, fail-safe)
     """
     import os
 
     candidate = spec
     if candidate in (None, "", "nvd_local"):
-        candidate = os.environ.get("SALTPILOT_CVE_DB")
+        candidate = os.environ.get("SURFACEPILOT_CVE_DB")
     if candidate and os.path.exists(candidate):
         return CveValidator(JsonCveSource(candidate))
     return CveValidator(EmptyCveSource())

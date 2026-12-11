@@ -1,4 +1,4 @@
-# Saltpilot — Knowledge-Architecture Blueprint
+# SurfacePilot — Knowledge-Architecture Blueprint
 
 **Version:** 2.1
 **Status:** Feature blueprint — owns the knowledge layer.
@@ -33,7 +33,7 @@ The anti-collision rule is **single source of truth per data type**: each kind o
 | **Hermes memory** | Autobiography — *what was done, when, in which session* (the experience substrate) | SQLite + FTS5 (Hermes) |
 | **Scout** | The outside world / what's new — NVD, OSV, GHSA, CISA KEV, the web | live feeds (MCP) + local mirror |
 | **Evidence store** | The raw proof behind findings — captured HTTP exchanges, tool-output slices, screenshots | content-addressed files (SHA-256) + an SQLite index |
-| **Decision ledger** | What Saltpilot decided and ran, in order — every model call and tool run | append-only SQLite table, hash-chained |
+| **Decision ledger** | What SurfacePilot decided and ran, in order — every model call and tool run | append-only SQLite table, hash-chained |
 | *Working memory* | *The current query into the above — not a persistent store; it is the live Hermes session context* | — |
 
 ### 2.1 Evidence store and decision ledger — boundaries
@@ -141,7 +141,7 @@ The stores are nouns; these are the verbs that connect them. Each names its **tr
 ### 6.2 Retrieve — knowledge out
 The read path of §5 (graph → RAG → scout), exposed via `graph_query` and the retrieval MCP servers. Used by both features on every reasoning step.
 
-### 6.3 Distill — experience formation (the loop that makes Saltpilot learn)
+### 6.3 Distill — experience formation (the loop that makes SurfacePilot learn)
 *Trigger:* a **confirmed success** on the Copilot side (an operator-verified exploit/technique). *Mechanism:* the Copilot reads the relevant **Hermes memory** ("we did X against a service like Y and it worked") and writes a durable **`general`-scope technique node + its preconditions** into the graph — the reusable lesson, stripped of the specific target. *Owner:* the **Copilot** (the sole writer of general scope, §8). Validated on the way in (a lesson is only distilled from a *confirmed* outcome, never a model hunch).
 
 ### 6.4 Promote — engagement lessons rise at the end
@@ -277,7 +277,7 @@ The RAG layer is the *text fallback* under a graph-primary design (§5), so it i
 
 **Three-way comparison before the reasoning layer is kept (v2.1).** On a fixed question set (`evals/questions.toml`), measure (a) hybrid RAG only, (b) graph-first + RAG, and (c) graph + deterministic precondition evaluation (§3.2) + RAG — on answer correctness, evidence coverage, unsupported assertions (guard flags), context tokens, latency, and peak memory on the reference box. Keep (c) only if it beats (b) on correctness or unsupported assertions within the P2 budgets (R24.6).
 
-The discipline is the same as everywhere in Saltpilot: **prove the DIY baseline, keep every upgrade behind the retrieval contract, adopt only what beats the baseline on a real metric.** Anything that wants to own storage, a UI, or orchestration — RAGFlow, Cognita, R2R, or LangChain/LangGraph as an orchestrator — stays out: it fights local-first, SQLite-family, and the one-orchestrator rule.
+The discipline is the same as everywhere in SurfacePilot: **prove the DIY baseline, keep every upgrade behind the retrieval contract, adopt only what beats the baseline on a real metric.** Anything that wants to own storage, a UI, or orchestration — RAGFlow, Cognita, R2R, or LangChain/LangGraph as an orchestrator — stays out: it fights local-first, SQLite-family, and the one-orchestrator rule.
 
 ---
 

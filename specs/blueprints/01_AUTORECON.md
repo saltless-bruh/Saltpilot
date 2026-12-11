@@ -1,6 +1,6 @@
-# Saltpilot — Auto-Recon Blueprint
+# SurfacePilot — Auto-Recon Blueprint
 
-**Part of:** Saltpilot. The **Main Proposal** is the source of truth for the program-level view, the integration with the Copilot, and shared infrastructure; the **Knowledge-Architecture Blueprint** owns the knowledge layer, including how recon reads and writes it (its §7). This blueprint details one of Saltpilot's two features — the autonomous Auto-Recon Engine (breadth).
+**Part of:** SurfacePilot. The **Main Proposal** is the source of truth for the program-level view, the integration with the Copilot, and shared infrastructure; the **Knowledge-Architecture Blueprint** owns the knowledge layer, including how recon reads and writes it (its §7). This blueprint details one of SurfacePilot's two features — the autonomous Auto-Recon Engine (breadth).
 
 **Version:** 2.0
 **Status:** Design baseline
@@ -20,7 +20,7 @@
 **v1.12 — full-read consistency pass:** §5.2 reframed from a two-*model* split to two *stages* (interpret + reason) on the analyst seat (Foundation-Sec real / V4 practice), fixing a cross-file contradiction with Copilot §4 and the practice=Qwen3+V4 rule; §8.1 HardwareArbiter rewritten to the one-local-model-at-a-time premise across three models (reasoning is local on real work, not off-box); §5.1/§5.7/§7.3-diagram interpret labels mode-neutralized; §8.2 cross-ref fixed (write-back gate is Copilot §4.4).
 **v1.13 — diagrams + shared-stack clarifier:** added a **recon stack/architecture diagram** (§7.3, above the workflow diagram) and a **Workbench intent->command diagram** (§4.1). Made explicit that Auto-Recon owns no models of its own — it uses the shared stack (Main Proposal §4 / Copilot §4), the broker and analyst seat only, never the offense seat (§5.2); the stack diagram references the shared seats rather than redrawing them.
 **v1.14 — workbench update mechanism tightened (§4.1):** made the robustness path explicit — version-keyed command templates + parsers, a contract self-test (assert output parses into the expected finding shape) as the real verifier, with --version/--help demoted to detection/assist (not an auto-remapper); capability-fallback + tool-doctor coverage note as containment; and the live intent catalog (read fresh every call, never in weights) as why the model needs no change-notification.
-**Lineage:** descends from the Auto-Pentest Framework / *Orchbiter*. **Program context & integration with the Copilot:** see the Saltpilot Main Proposal (source of truth); the Copilot is the companion feature this engine hands off to.
+**Lineage:** descends from the Auto-Pentest Framework / *Orchbiter*. **Program context & integration with the Copilot:** see the SurfacePilot Main Proposal (source of truth); the Copilot is the companion feature this engine hands off to.
 
 ---
 
@@ -473,7 +473,7 @@ This replaces guesswork in three places: the **coverage ledger** (§7.4) becomes
 ## 8. Runtime and Hardware
 
 - **Hermes fit.** Recon runs as a Hermes subagent / opening phase — which matches Hermes's subagent model (isolated context, results fed to the main agent) — populating the graph and engagement state before the main copilot loop takes over. Long recon runs asynchronously (Hermes cron/subagent).
-- **Sandbox network.** The sandbox container joins a dedicated Docker network (`saltpilot-sandbox`) whose only egress is the RoE allowlist (§6); the recording proxy runs on that network; the Saltpilot stores and the model server are **not** reachable from it. Tool output reaches the backend only through the Workbench's captured stdout/files.
+- **Sandbox network.** The sandbox container joins a dedicated Docker network (`surfacepilot-sandbox`) whose only egress is the RoE allowlist (§6); the recording proxy runs on that network; the SurfacePilot stores and the model server are **not** reachable from it. Tool output reaches the backend only through the Workbench's captured stdout/files.
 - **Hardware (RTX 3060 12GB / Ryzen 7 7700 / 32GB / Pop!_OS).** All scanners run inside the Docker sandbox (Copilot §13.2), never on the host — and on CPU / network, **not the GPU**. The local models (broker, analyst, offense) load **one at a time** on the GPU; on real work the analyst reasoner is local, on practice it is the cloud teacher (Copilot §4). GPU tenancy is scheduled by the arbiter (§8.1).
 
 ### 8.1 Resource sharing on one box — the HardwareArbiter

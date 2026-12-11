@@ -1,8 +1,8 @@
-# Saltpilot — Requirements (full program, v2)
+# SurfacePilot — Requirements (full program, v2)
 
 ## Introduction
 
-This is the requirements spec for **Saltpilot as a whole**: a personal, daily-use tool for authorized bug-bounty and penetration-testing work, with CTF / HTB / lab targets as its practice ground and test bench. It replaces the v1 thin-slice requirements (archived in `specs/archive/v1-thin-slice/requirements.md`). The v1 slice proved the core loop — scope → recon → normalize → interpret (CVE-validated) → graph → grounded answer — and every v1 requirement that still holds is carried forward here.
+This is the requirements spec for **SurfacePilot as a whole**: a personal, daily-use tool for authorized bug-bounty and penetration-testing work, with CTF / HTB / lab targets as its practice ground and test bench. It replaces the v1 thin-slice requirements (archived in `specs/archive/v1-thin-slice/requirements.md`). The v1 slice proved the core loop — scope → recon → normalize → interpret (CVE-validated) → graph → grounded answer — and every v1 requirement that still holds is carried forward here.
 
 The five blueprints in `specs/blueprints/` are the source of truth for the architecture (Main Proposal v3.0 wins on any seam). This document turns them into testable requirements; `design.md` gives the concrete contracts; `tasks.md` gives the build order; `gaps.md` tracks what is not yet real.
 
@@ -11,7 +11,7 @@ The five blueprints in `specs/blueprints/` are the source of truth for the archi
 - Each requirement carries a **phase tag** (`P0`–`P5`, the program phases in Main Proposal §9) and a **gate tag**: `gate: practice→live` (must pass its practice gate, then be promoted, before use on `kind = "real"`), `gate: practice-only`, or `gate: always` (a guardrail that is active from the moment it exists, on every engagement kind).
 - `[v1]` marks a criterion carried from the v1 slice and already implemented; it must stay green.
 
-**Execution capabilities.** Command execution by Saltpilot against a target (**G-EXEC**, P2) and autonomy beyond reconnaissance (**G-AUTO**, P4, practice targets only) are specified in **section H**, from the Execution & Autonomy Blueprint (`blueprints/05_EXEC_AUTO.md`). No requirement in sections A–G depends on them. Until `exec.run` is promoted, **the operator executes offensive commands; Saltpilot prepares them**; `auto.exploit` never runs on `kind = "real"`.
+**Execution capabilities.** Command execution by SurfacePilot against a target (**G-EXEC**, P2) and autonomy beyond reconnaissance (**G-AUTO**, P4, practice targets only) are specified in **section H**, from the Execution & Autonomy Blueprint (`blueprints/05_EXEC_AUTO.md`). No requirement in sections A–G depends on them. Until `exec.run` is promoted, **the operator executes offensive commands; SurfacePilot prepares them**; `auto.exploit` never runs on `kind = "real"`.
 
 **Reference hardware:** RTX 3060 12GB / Ryzen 7 7700 / 32GB DDR5 / Pop!_OS.
 
@@ -20,7 +20,7 @@ The five blueprints in `specs/blueprints/` are the source of truth for the archi
 ## A. Guardrails (always on)
 
 ### Requirement 1 — Engagement scope (P0 · gate: always)
-**User story:** As the operator, I want every active action checked against the authorized scope, so Saltpilot can never touch an out-of-scope asset.
+**User story:** As the operator, I want every active action checked against the authorized scope, so SurfacePilot can never touch an out-of-scope asset.
 
 1. `[v1]` WHEN an engagement starts THEN the system SHALL require a target and an explicit in-scope definition (domains / wildcard domains / IPs / CIDRs) before any tool executes.
 2. `[v1]` WHEN a recon action targets a hostname THEN the system SHALL resolve it itself, gate each resolved IP, and pass only in-scope IPs to the tool.
@@ -54,7 +54,7 @@ The five blueprints in `specs/blueprints/` are the source of truth for the archi
 2. WHEN the sandbox starts for an engagement THEN its network egress SHALL be limited to an allowlist generated from the RoE scope (resolved IPs + CIDRs, plus DNS resolvers needed for resolution).
 3. WHEN the scope changes THEN the system SHALL regenerate the allowlist before the next active step.
 4. WHEN the allowlist drops a connection THEN the system SHALL log a scope incident (destination, tool, intent) and show it to the operator.
-5. The sandbox network SHALL NOT reach the Saltpilot stores, the model server, or the host's other services.
+5. The sandbox network SHALL NOT reach the SurfacePilot stores, the model server, or the host's other services.
 6. IF the sandbox or its allowlist cannot be established THEN the system SHALL refuse active recon (fail closed).
 
 ### Requirement 5 — Hostile tool output (P0 · gate: always)
@@ -68,8 +68,8 @@ The five blueprints in `specs/blueprints/` are the source of truth for the archi
 
 ### Requirement 6 — Hermes integration (P0 · gate: always)
 1. The system SHALL pin one Hermes version, recorded in the repo.
-2. WHEN a Hermes upgrade is proposed THEN a contract test SHALL verify: Saltpilot MCP servers register and are callable; the Saltpilot skill loads and its commands are available; the Docker backend starts with the egress allowlist applied; every Saltpilot widget loads. The upgrade SHALL NOT be adopted unless the contract test passes.
-3. `[v1]` The Saltpilot tools SHALL be MCP servers and a skill driven by Hermes — no second orchestrator.
+2. WHEN a Hermes upgrade is proposed THEN a contract test SHALL verify: SurfacePilot MCP servers register and are callable; the SurfacePilot skill loads and its commands are available; the Docker backend starts with the egress allowlist applied; every SurfacePilot widget loads. The upgrade SHALL NOT be adopted unless the contract test passes.
+3. `[v1]` The SurfacePilot tools SHALL be MCP servers and a skill driven by Hermes — no second orchestrator.
 
 ### Requirement 7 — Model layer and residency (P0 · gate: practice→live)
 1. `[v1]` WHEN a local model is needed THEN exactly one local model SHALL be resident on the GPU at a time, loaded on demand.
@@ -85,7 +85,7 @@ The five blueprints in `specs/blueprints/` are the source of truth for the archi
 4. `[v1]` IF no CVE source is available THEN the validator SHALL drop every model-asserted CVE (fail safe) and SHALL warn that validation is degraded.
 
 ### Requirement 9 — Decision ledger (P0 · gate: always)
-**User story:** As the operator, I want a replayable record of every model call and tool run, so I can see why Saltpilot said or did something.
+**User story:** As the operator, I want a replayable record of every model call and tool run, so I can see why SurfacePilot said or did something.
 
 1. WHEN any model call completes THEN the system SHALL append a ledger row: seat, model, prompt digest, retrieved fact ids, reply, grounding-guard result, token counts, timestamp.
 2. WHEN any tool run completes THEN the system SHALL append a ledger row: intent, typed parameters, rendered argv, gated IPs, RoE verdict, outcome class, evidence hashes, timestamp.
@@ -237,7 +237,7 @@ The five blueprints in `specs/blueprints/` are the source of truth for the archi
 ## F. Frontend (P0 spike, P1–P3)
 
 ### Requirement 32 — Hermes TUI widgets (P0 spike, P1 · gate: always)
-1. The frontend SHALL be `hermes --tui` plus Saltpilot widget apps written in TypeScript and compiled to `.mjs` without package imports.
+1. The frontend SHALL be `hermes --tui` plus SurfacePilot widget apps written in TypeScript and compiled to `.mjs` without package imports.
 2. WHEN `/recon` is toggled THEN an ambient rail widget SHALL show engagement, window state, noise profile, wave progress, alert count, surface by category, coverage, and health, updating within 1 s of a state change.
 3. WHEN the state channel has not updated for 10 s THEN widgets SHALL show `stale` and SHALL NOT crash the TUI.
 4. Widgets SHALL hold no write path; every action SHALL go through the composer (commands or prose) to Hermes.
@@ -263,10 +263,10 @@ The five blueprints in `specs/blueprints/` are the source of truth for the archi
 
 Source: Execution & Autonomy Blueprint (`blueprints/05_EXEC_AUTO.md`). Both capabilities add gates behind the section A guardrails; neither removes one.
 
-### Requirement 35 — Command execution by Saltpilot / G-EXEC (P2 · gate: practice→live)
-**User story:** As the operator, I want Saltpilot to run an offensive command only after I confirm the exact command, so I stay the decision-maker for every action.
+### Requirement 35 — Command execution by SurfacePilot / G-EXEC (P2 · gate: practice→live)
+**User story:** As the operator, I want SurfacePilot to run an offensive command only after I confirm the exact command, so I stay the decision-maker for every action.
 
-1. WHEN Saltpilot would run an offensive command THEN the system SHALL evaluate it through an interception gate whose verdict is `allow`, `deny`, or `ask`, and the default for an offensive command SHALL be `ask`.
+1. WHEN SurfacePilot would run an offensive command THEN the system SHALL evaluate it through an interception gate whose verdict is `allow`, `deny`, or `ask`, and the default for an offensive command SHALL be `ask`.
 2. WHEN the verdict is `ask` THEN the system SHALL render the full argv, extract every target, compute a deterministic risk report, and SHALL NOT run the command until the operator confirms it.
 3. WHEN the gate parses a command THEN it SHALL parse compound and nested forms (`&&`, `|`, `;`, `$( )`, `-c` payloads) with a real shell parser, and IF the parse hits a bound or fails THEN it SHALL treat the command as out-of-scope and high-risk (fail closed).
 4. The risk report SHALL be computed without a model, from the parsed argv, and SHALL carry a level of `low`, `medium`, or `high`; an unparseable command SHALL be `high`.

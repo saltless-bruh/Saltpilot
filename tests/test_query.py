@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from saltpilot.findings import Finding
-from saltpilot.interpret import Interpretation
-from saltpilot.models import Completion, ProviderUnavailable, Role
-from saltpilot.query import CopilotQuery, grounding_prompt
-from saltpilot.store import GraphStore
+from surfacepilot.findings import Finding
+from surfacepilot.interpret import Interpretation
+from surfacepilot.models import Completion, ProviderUnavailable, Role
+from surfacepilot.query import CopilotQuery, grounding_prompt
+from surfacepilot.store import GraphStore
 
 
 class FakeReasoner:

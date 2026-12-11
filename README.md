@@ -1,6 +1,6 @@
-# Saltpilot — v1 thin slice
+# SurfacePilot — v1 thin slice
 
-Saltpilot is a local-first program for **authorized** offensive-security work. It pairs an
+SurfacePilot is a local-first program for **authorized** offensive-security work. It pairs an
 autonomous **Auto-Recon** engine (breadth) with a human-driven **Copilot** (depth), built as an
 extension of the [Hermes](https://github.com/NousResearch) agent harness — *a mod, not a fork*.
 The full design lives in the five blueprints (Main Proposal, Auto-Recon, Copilot,
@@ -25,7 +25,7 @@ no broker, no offense model, no exploitation — those are later phases (see `sp
 ## Layout
 
 ```
-saltpilot/            the Python package (the MCP servers + skill logic live here)
+surfacepilot/            the Python package (the MCP servers + skill logic live here)
   config.py           engagement.toml -> typed Engagement            [Milestone 0]
   scope.py            ScopeGate — the one fail-closed control         [Milestone 1]
   store.py            GraphStore — SQLite (WAL) graph                 [Milestone 0/2]

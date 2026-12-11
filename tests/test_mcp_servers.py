@@ -1,4 +1,4 @@
-"""Milestone 0/2 — the Saltpilot MCP servers exist and wrap the tested core (design.md: MCP
+"""Milestone 0/2 — the SurfacePilot MCP servers exist and wrap the tested core (design.md: MCP
 servers exist from day one). Registration WITH Hermes is Task 0.5 (reference box); here we prove
 the servers construct, expose the right tools, and round-trip real data."""
 
@@ -6,15 +6,15 @@ from __future__ import annotations
 
 import asyncio
 
-from saltpilot.findings import Finding
-from saltpilot.mcp import (
+from surfacepilot.findings import Finding
+from surfacepilot.mcp import (
     build_copilot_server,
     build_graph_server,
     build_recon_server,
     build_scope_server,
 )
-from saltpilot.mcp.graph_server import query_assets, query_findings
-from saltpilot.store import GraphStore
+from surfacepilot.mcp.graph_server import query_assets, query_findings
+from surfacepilot.store import GraphStore
 
 
 def _tool_names(server) -> set[str]:
@@ -41,7 +41,7 @@ def _service_finding(engagement_id: str, host="10.10.10.7", port=80, product="ng
 
 def test_scope_server_exposes_tools(make_engagement, tmp_path):
     server = build_scope_server(make_engagement(tmp_path))
-    assert server.name == "saltpilot-scope"
+    assert server.name == "surfacepilot-scope"
     assert _tool_names(server) == {"scope_check", "resolve_and_gate"}
 
 
@@ -50,13 +50,13 @@ def test_recon_server_exposes_tool(make_engagement, tmp_path):
     store = GraphStore(str(tmp_path / "e.sqlite"))
     store.init_schema()
     server = build_recon_server(eng, store)
-    assert server.name == "saltpilot-recon"
+    assert server.name == "surfacepilot-recon"
     assert _tool_names(server) == {"run_recon"}
 
 
 def test_recon_server_accepts_httpx_binary(make_engagement, tmp_path):
     # The httpx binary is configurable so a launcher's sanitized PATH (or a shadowed `httpx` name)
-    # cannot break web probing — the recon server reads SALTPILOT_HTTPX_BIN.
+    # cannot break web probing — the recon server reads SURFACEPILOT_HTTPX_BIN.
     eng = make_engagement(tmp_path)
     store = GraphStore(str(tmp_path / "e.sqlite"))
     store.init_schema()
@@ -69,7 +69,7 @@ def test_copilot_server_exposes_ask(make_engagement, tmp_path):
     store = GraphStore(str(tmp_path / "e.sqlite"))
     store.init_schema()
     server = build_copilot_server(eng, store, model=None)  # model unused until ask() is called
-    assert server.name == "saltpilot-copilot"
+    assert server.name == "surfacepilot-copilot"
     assert _tool_names(server) == {"ask"}
 
 
@@ -80,7 +80,7 @@ def test_graph_server_exposes_tools_and_round_trips(make_engagement, tmp_path):
     store.persist_findings(eng, [_service_finding(eng.id)])
 
     server = build_graph_server(store)
-    assert server.name == "saltpilot-graph"
+    assert server.name == "surfacepilot-graph"
     assert _tool_names(server) == {"graph_query", "graph_findings"}
 
     services = query_assets(store, eng.id, kind="service")

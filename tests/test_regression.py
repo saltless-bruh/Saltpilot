@@ -3,7 +3,7 @@
 Re-run on every model or prompt change so a swap can't silently regress quality. Two parts:
   * grounded-answer spot-checks — deterministic, always run (guards the grounding invariant);
   * interpretation-quality eval — the objective Checkpoint-5 bar, runs only against a real model
-    (set SALTPILOT_EVAL_MODEL_URL to an Ollama /v1 serving Foundation-Sec-8B, on the reference box).
+    (set SURFACEPILOT_EVAL_MODEL_URL to an Ollama /v1 serving Foundation-Sec-8B, on the reference box).
 """
 
 from __future__ import annotations
@@ -14,9 +14,9 @@ from pathlib import Path
 
 import pytest
 
-from saltpilot.findings import Fact, Finding
-from saltpilot.interpret import Interpreter, build_cve_validator
-from saltpilot.query import ground_guard
+from surfacepilot.findings import Fact, Finding
+from surfacepilot.interpret import Interpreter, build_cve_validator
+from surfacepilot.query import ground_guard
 
 EVAL = json.loads((Path(__file__).parent / "regression" / "eval_set.json").read_text())
 
@@ -33,10 +33,10 @@ def test_grounded_answer_regression(case):
 
 # ---------------------------------------------------------- interpretation quality (reference box)
 
-@pytest.mark.skipif(not os.environ.get("SALTPILOT_EVAL_MODEL_URL"),
-                    reason="set SALTPILOT_EVAL_MODEL_URL to a real Foundation-Sec-8B endpoint (reference box)")
+@pytest.mark.skipif(not os.environ.get("SURFACEPILOT_EVAL_MODEL_URL"),
+                    reason="set SURFACEPILOT_EVAL_MODEL_URL to a real Foundation-Sec-8B endpoint (reference box)")
 def test_interpretation_quality_regression():
-    from saltpilot.models import OllamaProvider
+    from surfacepilot.models import OllamaProvider
 
     spec = EVAL["interpretation_eval"]
     n, m, k = spec["thresholds"]["N"], spec["thresholds"]["M"], spec["thresholds"]["K"]
@@ -45,7 +45,7 @@ def test_interpretation_quality_regression():
                 "service", {"protocol": "tcp"}, "nmap", f"eval#{f['port']}", 0.9, "in_scope", "t")
         for f in spec["findings"]
     ]
-    model = OllamaProvider("foundation-sec-8b-reasoning", base_url=os.environ["SALTPILOT_EVAL_MODEL_URL"])
+    model = OllamaProvider("foundation-sec-8b-reasoning", base_url=os.environ["SURFACEPILOT_EVAL_MODEL_URL"])
     interp = Interpreter().interpret(spec["host"], findings, model, build_cve_validator())
 
     blob = f"{interp.summary}\n{interp.tech_notes or ''}".lower()

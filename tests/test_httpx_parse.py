@@ -5,8 +5,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from saltpilot.adapters.httpx import HttpxAdapter
-from saltpilot.workbench import RawOutput, ToolInvocation
+from surfacepilot.adapters.httpx import HttpxAdapter
+from surfacepilot.workbench import RawOutput, ToolInvocation
 
 FIXTURES = Path(__file__).parent / "fixtures"
 

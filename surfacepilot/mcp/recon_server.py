@@ -12,7 +12,7 @@ from ..store import GraphStore
 
 
 def build_recon_server(engagement: Engagement, store: GraphStore, *, httpx_binary: str = "httpx") -> FastMCP:
-    server = FastMCP("saltpilot-recon")
+    server = FastMCP("surfacepilot-recon")
 
     @server.tool()
     def run_recon() -> dict:
@@ -33,13 +33,13 @@ def build_recon_server(engagement: Engagement, store: GraphStore, *, httpx_binar
 
 
 def main() -> None:  # entrypoint Hermes launches over stdio
-    engagement = load_engagement(os.environ.get("SALTPILOT_ENGAGEMENT", "engagement.toml"))
-    store = GraphStore(os.environ.get("SALTPILOT_DB", "engagement.sqlite"))
+    engagement = load_engagement(os.environ.get("SURFACEPILOT_ENGAGEMENT", "engagement.toml"))
+    store = GraphStore(os.environ.get("SURFACEPILOT_DB", "engagement.sqlite"))
     store.init_schema()
     # httpx binary is configurable because the process PATH a launcher (e.g. Hermes) hands the
     # stdio server may not match the operator's shell — and `httpx` the name can be shadowed by the
     # unrelated Python httpx CLI. On the reference box the default `httpx` (PD httpx on PATH) is fine.
-    httpx_binary = os.environ.get("SALTPILOT_HTTPX_BIN", "httpx")
+    httpx_binary = os.environ.get("SURFACEPILOT_HTTPX_BIN", "httpx")
     build_recon_server(engagement, store, httpx_binary=httpx_binary).run()
 
 

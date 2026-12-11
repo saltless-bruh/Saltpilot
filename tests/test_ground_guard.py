@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from saltpilot.findings import Fact
-from saltpilot.query import ground_guard
+from surfacepilot.findings import Fact
+from surfacepilot.query import ground_guard
 
 
 def _facts():

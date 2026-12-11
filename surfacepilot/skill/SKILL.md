@@ -1,18 +1,18 @@
 ---
-name: saltpilot-recon
-description: Run authorized reconnaissance with Saltpilot — set scope, run recon (nmap discovery then httpx web probing), and answer questions grounded strictly in the findings graph. Use for any authorized pentest/bug-bounty/CTF recon on an in-scope target.
+name: surfacepilot-recon
+description: Run authorized reconnaissance with SurfacePilot — set scope, run recon (nmap discovery then httpx web probing), and answer questions grounded strictly in the findings graph. Use for any authorized pentest/bug-bounty/CTF recon on an in-scope target.
 platforms: [linux, macos]
 ---
 
-# Saltpilot — authorized recon
+# SurfacePilot — authorized recon
 
-This skill sequences the Saltpilot core loop over its MCP tools. Saltpilot is for **authorized**
+This skill sequences the SurfacePilot core loop over its MCP tools. SurfacePilot is for **authorized**
 offensive-security work only (sanctioned pentest, bug bounty, CTF, lab). Scope is the one control
 that must never be bypassed: it fails closed.
 
-The tools come from three Saltpilot MCP servers (`saltpilot-scope`, `saltpilot-graph`,
-`saltpilot-recon`). The engagement (target + scope) is fixed by the servers' configuration
-(`SALTPILOT_ENGAGEMENT` / `SALTPILOT_DB`); you do not choose the target here — you work the
+The tools come from three SurfacePilot MCP servers (`surfacepilot-scope`, `surfacepilot-graph`,
+`surfacepilot-recon`). The engagement (target + scope) is fixed by the servers' configuration
+(`SURFACEPILOT_ENGAGEMENT` / `SURFACEPILOT_DB`); you do not choose the target here — you work the
 engagement you were given.
 
 ## Workflow

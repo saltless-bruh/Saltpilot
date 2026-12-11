@@ -1,5 +1,5 @@
 {
-  "_note": "Frozen held-out regression set (tasks.md 7.5; Copilot Section 13.5). Re-run on every model or prompt change. The grounded-answer spot-checks are deterministic and run in CI; the interpretation-quality eval is the objective Checkpoint-5 bar and runs only when SALTPILOT_EVAL_MODEL_URL points at a real Foundation-Sec-8B (reference box).",
+  "_note": "Frozen held-out regression set (tasks.md 7.5; Copilot Section 13.5). Re-run on every model or prompt change. The grounded-answer spot-checks are deterministic and run in CI; the interpretation-quality eval is the objective Checkpoint-5 bar and runs only when SURFACEPILOT_EVAL_MODEL_URL points at a real Foundation-Sec-8B (reference box).",
 
   "grounded_answer_spotchecks": [
     {

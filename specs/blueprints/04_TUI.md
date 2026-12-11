@@ -1,25 +1,25 @@
-# Saltpilot — TUI Blueprint
+# SurfacePilot — TUI Blueprint
 
 **Version:** 2.0
 **Status:** Design baseline
-**v2.0 — rewrite: Hermes TUI widgets replace the Rust TUI.** The frontend is now Hermes's own TUI (`hermes --tui`, React + Ink — a Claude-Code-style chat) extended with Saltpilot **widget apps**: an **ambient recon side rail** that shows the work live beside the chat, and **modal focus views** bound to slash commands. The Rust / Ratatui client over ACP (v1.0–1.4) is retired: it would have rebuilt the chat Hermes already provides. Verified against the Hermes source (`ui-tui/src/sdk/`, commit `b5d7318b`, 2026-12-09); the Hermes version is pinned and the widgets are covered by the Hermes contract test (Main Proposal §2).
+**v2.0 — rewrite: Hermes TUI widgets replace the Rust TUI.** The frontend is now Hermes's own TUI (`hermes --tui`, React + Ink — a Claude-Code-style chat) extended with SurfacePilot **widget apps**: an **ambient recon side rail** that shows the work live beside the chat, and **modal focus views** bound to slash commands. The Rust / Ratatui client over ACP (v1.0–1.4) is retired: it would have rebuilt the chat Hermes already provides. Verified against the Hermes source (`ui-tui/src/sdk/`, commit `b5d7318b`, 2026-12-09); the Hermes version is pinned and the widgets are covered by the Hermes contract test (Main Proposal §2).
 **v1.4 and earlier:** the Rust / Ratatui two-pane cockpit over ACP, its screens, and the long-haul UX. The screen *content* (recon overview, category focus views, coverage ledger, enrichment, digests) carries forward below; the *container* changed.
-**Part of:** Saltpilot. The **Main Proposal** is the source of truth for the program. This blueprint owns the **frontend**: which widgets exist, what each shows, how they get their data, and how the operator acts.
+**Part of:** SurfacePilot. The **Main Proposal** is the source of truth for the program. This blueprint owns the **frontend**: which widgets exist, what each shows, how they get their data, and how the operator acts.
 
 ---
 
 ## 1. Role and Boundary
 
-The frontend is **Hermes's TUI plus Saltpilot widgets** — and only views. The chat (left, the transcript and composer) *is* the Copilot conversation, rendered by Hermes. The widgets render Saltpilot state; they contain **no security logic, no model calls, no scope decisions, and no write path**. Everything that matters — recon, models, scope, the RoE — runs behind Hermes in the Saltpilot MCP servers.
+The frontend is **Hermes's TUI plus SurfacePilot widgets** — and only views. The chat (left, the transcript and composer) *is* the Copilot conversation, rendered by Hermes. The widgets render SurfacePilot state; they contain **no security logic, no model calls, no scope decisions, and no write path**. Everything that matters — recon, models, scope, the RoE — runs behind Hermes in the SurfacePilot MCP servers.
 
 ```text
-   operator ──types──▶ composer ──▶ Hermes ──MCP──▶ Saltpilot backend (Python)
+   operator ──types──▶ composer ──▶ Hermes ──MCP──▶ SurfacePilot backend (Python)
                                                         │  writes state
                                                         ▼
    widgets  ◀──reads── state channel (snapshot file / local socket, read-only)
 ```
 
-**Actions go through the composer, never through a widget.** The Hermes widget SDK gives a widget `openWidget` / `updateWidget` and rendering primitives, but no call that sends a command to the agent. So every action is a typed slash command or prose in the composer (`/deep api.acme.com`, `/found …`, "send admin.acme.com to the copilot"), handled by the Saltpilot skill and MCP tools. Widgets show the key hints for those commands. This keeps one write path, through Hermes, where the RoE and the ledger see it.
+**Actions go through the composer, never through a widget.** The Hermes widget SDK gives a widget `openWidget` / `updateWidget` and rendering primitives, but no call that sends a command to the agent. So every action is a typed slash command or prose in the composer (`/deep api.acme.com`, `/found …`, "send admin.acme.com to the copilot"), handled by the SurfacePilot skill and MCP tools. Widgets show the key hints for those commands. This keeps one write path, through Hermes, where the RoE and the ledger see it.
 
 The backend stays usable **headless** — classic `hermes` CLI, a schedule, a script — because the widgets only render state that already exists.
 
@@ -27,7 +27,7 @@ The backend stays usable **headless** — classic `hermes` CLI, a schedule, a sc
 
 ## 2. Tech Stack
 
-- **Host:** `hermes --tui` (React + Ink, TypeScript) at the pinned Hermes version. Widgets do **not** render in the classic `hermes` CLI or in messaging gateways; there the same information is available as Saltpilot commands that print text (`/recon-status`, `/cov`, …).
+- **Host:** `hermes --tui` (React + Ink, TypeScript) at the pinned Hermes version. Widgets do **not** render in the classic `hermes` CLI or in messaging gateways; there the same information is available as SurfacePilot commands that print text (`/recon-status`, `/cov`, …).
 - **Widget format:** plain ESM JavaScript files in `~/.hermes/tui-widgets/`, each default-exporting `register(sdk)`. No JSX (`sdk.h` = `React.createElement`), no package imports; UI parts come from `sdk` (`Box`, `Text`, `Dialog`, `Overlay`, `WidgetGrid`, `GridAreas`, `Accordion`, `sparkline`, `gauge`, `hbars`, `ShimmerRows`, …). Hermes hot-reloads the directory; `/widgets-reload` forces a rescan.
 - **Source language:** **TypeScript**, compiled with `tsc` to `.mjs` (ES2022 modules, no bundler, no imports in the output except `node:` built-ins for the state channel). Source lives in the repo under `widgets/src/`; `make widgets` builds into `widgets/dist/` and installs (copies) into `~/.hermes/tui-widgets/`. Types for the `sdk` object are a local `.d.ts` copied from the pinned Hermes version.
 - **Modes and zones** (from the Hermes widget SDK):
@@ -40,11 +40,11 @@ The backend stays usable **headless** — classic `hermes` CLI, a schedule, a sc
 
 ## 3. The State Channel (decided by the P0 spike)
 
-Widgets need live Saltpilot state. Two candidate mechanisms; the **P0 widget spike** picks one by test:
+Widgets need live SurfacePilot state. Two candidate mechanisms; the **P0 widget spike** picks one by test:
 
 | | A. Snapshot file (default) | B. Local Unix socket |
 |---|---|---|
-| Backend side | MCP servers rewrite `~/.saltpilot/state/<engagement>.json` **atomically** (write temp + rename) on every state change, debounced to ≤ 4 writes/s | A small read-only server on `~/.saltpilot/state.sock` streams JSON-lines events |
+| Backend side | MCP servers rewrite `~/.surfacepilot/state/<engagement>.json` **atomically** (write temp + rename) on every state change, debounced to ≤ 4 writes/s | A small read-only server on `~/.surfacepilot/state.sock` streams JSON-lines events |
 | Widget side | `node:fs` `watch` + read on change | `node:net` connect, parse lines, reconnect with backoff |
 | Pros | Trivial, crash-proof, inspectable with `cat` | Lower latency, no file churn |
 | Cons | File churn on busy waves | One more long-lived process to supervise |
@@ -88,12 +88,12 @@ Detail for focus views (asset lists, candidates, coverage rows) is read from per
 │                                                 │ cov   ok 31 · fail 2 · skip 4              │
 │                                                 │ ▸ alerts (click)   ▸ budgets (click)       │
 ├─────────────────────────────────────────────────┴───────────────────────────────────────────┤
-│ › composer: prose → Copilot · /commands → Saltpilot skill                    [Hermes status] │
+│ › composer: prose → Copilot · /commands → SurfacePilot skill                    [Hermes status] │
 └──────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
 - **Transcript + composer** — Hermes's own; the Copilot conversation.
-- **Recon rail** — `/recon` toggles it. Width 44 by default (`SALTPILOT_RAIL_WIDTH`, 36–46). At terminal widths below ~110 columns the operator can move it to a dock (`/recon dock`) showing a 4-row summary instead.
+- **Recon rail** — `/recon` toggles it. Width 44 by default (`SURFACEPILOT_RAIL_WIDTH`, 36–46). At terminal widths below ~110 columns the operator can move it to a dock (`/recon dock`) showing a 4-row summary instead.
 - **Focus views** — modal overlays opened by command; `Esc` returns to the chat with the rail still live.
 
 ---
@@ -105,7 +105,7 @@ Detail for focus views (asset lists, candidates, coverage rows) is read from per
 A modal form collects the RoE; on `Enter` it does **not** start anything itself — it writes the form into the composer as a `/engage-confirm …` command for the operator to send, so the start goes through Hermes and the ledger (§1). The backend validates the RoE (fail closed), runs the tool-doctor preflight, and prints the preflight result in the transcript.
 
 ```text
-┌─ Saltpilot · NEW ENGAGEMENT ──────────────────────────────────────────────┐
+┌─ SurfacePilot · NEW ENGAGEMENT ──────────────────────────────────────────────┐
 │ name          ┃ acme-bb                                                  │
 │ kind          ┃ ( • ) real   ( ) practice                                │
 │ in scope      ┃ *.acme.com, 203.0.113.0/24                               │
@@ -126,7 +126,7 @@ The default working view (§4 layout). Regions, top to bottom: **engagement line
 ### 5.3 Focus — Web (`/recon-web` — modal)
 
 ```text
-┌─ Saltpilot · RECON ▸ WEB ──────────────────[ 14 hosts · 6 findings · Esc back ]─┐
+┌─ SurfacePilot · RECON ▸ WEB ──────────────────[ 14 hosts · 6 findings · Esc back ]─┐
 │ HOST                TECH / SERVER       STATUS  NOTES                          │
 │ ⚠ admin.acme.com    nginx · PHP 7.4     200     exposed .git · login form      │
 │ ◆ api.acme.com      nginx · Node 18     200     /v2 swagger open · JWT         │
@@ -152,7 +152,7 @@ The default working view (§4 layout). Regions, top to bottom: **engagement line
 Same frame, category-specific fields. Network: IP, open ports, services + versions, OS guess, validated CVEs (KEV-marked). AD:
 
 ```text
-┌─ Saltpilot · RECON ▸ AD ───────────────────[ corp.acme.local · Esc back ]──────┐
+┌─ SurfacePilot · RECON ▸ AD ───────────────────[ corp.acme.local · Esc back ]──────┐
 │ DOMAIN  corp.acme.local     users 412 · groups 38 · computers 96               │
 │ ⚠ KERBEROASTABLE (3)        svc_sql · svc_backup · svc_web                      │
 │ ⚠ AS-REP ROASTABLE (1)      j.doe                                               │
@@ -177,7 +177,7 @@ The backend also prints one transcript line, so the alert is visible in the clas
 ### 5.6 Coverage ledger (`/cov` — modal)
 
 ```text
-┌─ Saltpilot · COVERAGE ──────────────────────────────────────[ Esc back ]─┐
+┌─ SurfacePilot · COVERAGE ──────────────────────────────────────[ Esc back ]─┐
 │ ok 31 · fail 2 · skip 4 · scope incidents 0                              │
 │ ✓ web/probe_web · web/crawl · net/discover_services(top) · osint/subs …  │
 │ ✗ web/check_known_vulns admin.acme.com  timeout ×3   → /retry-intent 88  │
@@ -200,7 +200,7 @@ The operator types `/found cred svc_admin:… @ admin.acme.com` (or says it in p
 
 ### 5.9 Report preview (`/report` — modal)
 
-`/report bb <finding>` (bug bounty) or `/report pentest` renders the generated Markdown in a scrollable modal; `e` writes it to `~/.saltpilot/reports/…` (and PDF for pentest). Findings without evidence appear in a red "unverified observations" box; nothing is submitted anywhere (Copilot §7.11).
+`/report bb <finding>` (bug bounty) or `/report pentest` renders the generated Markdown in a scrollable modal; `e` writes it to `~/.surfacepilot/reports/…` (and PDF for pentest). Findings without evidence appear in a red "unverified observations" box; nothing is submitted anywhere (Copilot §7.11).
 
 ---
 
@@ -233,7 +233,7 @@ The operator types `/found cred svc_admin:… @ admin.acme.com` (or says it in p
 | `/pause` · `/resume` · `/handoff` | skill command | Long-haul controls |
 | `/promote <capability>` | skill command | Live gate (Main Proposal §3.4) |
 
-Keys inside modal widgets: `j`/`k` or `↑`/`↓` move, `Enter` expands, `c` copies the selected value or command, `Esc`/`q` closes. Ambient widgets take no keys (clicks on accordions only). *(How the Saltpilot skill registers its slash commands in the pinned Hermes version is a P0 spike check.)*
+Keys inside modal widgets: `j`/`k` or `↑`/`↓` move, `Enter` expands, `c` copies the selected value or command, `Esc`/`q` closes. Ambient widgets take no keys (clicks on accordions only). *(How the SurfacePilot skill registers its slash commands in the pinned Hermes version is a P0 spike check.)*
 
 ---
 
@@ -246,7 +246,7 @@ The spike is throwaway code that answers these before any widget is built for re
 3. An ambient `top-right` rail of width 44 renders the §5.2 regions at 120 columns and stays readable at 110.
 4. A snapshot update reaches the rail in ≤ 1 s; a killed backend shows `stale`, then recovers.
 5. A widget can open another widget (`sdk.openWidget`) on a state change (needed for §5.5).
-6. The Saltpilot skill can expose slash commands (`/deep`, `/found`, …) under the pinned Hermes version, and a modal can place text into the composer (needed for §5.1); if it cannot, `/engage` falls back to printing the command for the operator to copy.
+6. The SurfacePilot skill can expose slash commands (`/deep`, `/found`, …) under the pinned Hermes version, and a modal can place text into the composer (needed for §5.1); if it cannot, `/engage` falls back to printing the command for the operator to copy.
 
 Each item is recorded pass/fail in `specs/gaps.md` (G-W1…G-W6) until closed.
 
@@ -254,7 +254,7 @@ Each item is recorded pass/fail in `specs/gaps.md` (G-W1…G-W6) until closed.
 
 ## 9. Realistic Notes
 
-- **The rail is narrow.** ~44 columns fits a summary, not a table. Detail lives in modal views; if daily use shows the rail is too cramped, a separate full-screen view in a split terminal (`saltpilot watch`, a terminal program reading the same state channel) is the fallback — not planned now.
+- **The rail is narrow.** ~44 columns fits a summary, not a table. Detail lives in modal views; if daily use shows the rail is too cramped, a separate full-screen view in a split terminal (`surfacepilot watch`, a terminal program reading the same state channel) is the fallback — not planned now.
 - **Widgets depend on Hermes internals.** The SDK is not a public, versioned API. The version pin and the contract test (Main Proposal §2) are the defense; a breaking SDK change costs a widget update, never an engagement.
 - **The TUI never blocks on the backend.** Widgets render the last snapshot; a slow backend shows as `stale`, never as a frozen screen.
 - **Classic CLI parity.** Every widget view has a text command equivalent, so the work never depends on the TUI being up.

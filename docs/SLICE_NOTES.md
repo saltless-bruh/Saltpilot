@@ -1,4 +1,4 @@
-# Saltpilot v1 — what the slice proved, what it didn't, what surprised me (Milestone 7.4)
+# SurfacePilot v1 — what the slice proved, what it didn't, what surprised me (Milestone 7.4)
 
 ## What the slice proved
 
@@ -21,8 +21,8 @@ and are the parts that actually make the loop trustworthy:
 - **The grounding guard** makes "no invented assets" an enforced invariant, not a prompt hope —
   invented hosts/ports/CVEs are rewritten to `[unverified: …]` before the operator sees them.
 
-**Saltpilot-on-Hermes is a real build model, not a hope.** Hermes Agent is an installable PyPI
-package; Saltpilot registers as MCP servers + a skill and is driven from the `hermes` CLI, exactly
+**SurfacePilot-on-Hermes is a real build model, not a hope.** Hermes Agent is an installable PyPI
+package; SurfacePilot registers as MCP servers + a skill and is driven from the `hermes` CLI, exactly
 as the Main Proposal describes.
 
 ## What it didn't prove (honest gaps)

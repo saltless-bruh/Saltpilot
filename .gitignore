@@ -13,7 +13,7 @@ venv/
 .coverage
 htmlcov/
 
-# Saltpilot runtime artifacts
+# SurfacePilot runtime artifacts
 *.sqlite
 *.sqlite-wal
 *.sqlite-shm

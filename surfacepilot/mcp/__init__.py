@@ -6,15 +6,15 @@ exist from day one, they are explicitly NOT a deferred stub).
 
 Servers and the core they wrap:
 
-    scope-MCP   -> saltpilot.scope.ScopeGate       scope_check · resolve_and_gate  (fail closed)
-    recon-MCP   -> saltpilot.recon.ReconRunner      run_recon (nmap -> normalize -> persist)
-    graph-MCP   -> saltpilot.store.GraphStore       graph_query · graph_findings
-    copilot-MCP -> saltpilot.query.CopilotQuery     ask (grounded, guarded answer)
+    scope-MCP   -> surfacepilot.scope.ScopeGate       scope_check · resolve_and_gate  (fail closed)
+    recon-MCP   -> surfacepilot.recon.ReconRunner      run_recon (nmap -> normalize -> persist)
+    graph-MCP   -> surfacepilot.store.GraphStore       graph_query · graph_findings
+    copilot-MCP -> surfacepilot.query.CopilotQuery     ask (grounded, guarded answer)
 
 Each `build_*_server(...)` returns a FastMCP instance bound to an engagement/store; each module's
-`main()` reads SALTPILOT_ENGAGEMENT / SALTPILOT_DB from the environment and runs the server over
+`main()` reads SURFACEPILOT_ENGAGEMENT / SURFACEPILOT_DB from the environment and runs the server over
 stdio (how Hermes launches an MCP server). These are exposed as console entrypoints
-(`saltpilot-{scope,graph,recon}-mcp`). Registration WITH Hermes (`hermes mcp add`, then
+(`surfacepilot-{scope,graph,recon}-mcp`). Registration WITH Hermes (`hermes mcp add`, then
 `hermes mcp list`) is Task 0.5 — done and reproducible via `scripts/setup_hermes.sh`.
 
 `cve_lookup`-MCP arrives with Milestone 5; `scout` is out of v1 scope (Knowledge blueprint Section 9).

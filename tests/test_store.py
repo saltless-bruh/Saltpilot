@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from saltpilot.config import load_engagement
-from saltpilot.store import EXPECTED_TABLES, GraphStore
+from surfacepilot.config import load_engagement
+from surfacepilot.store import EXPECTED_TABLES, GraphStore
 
 import textwrap
 

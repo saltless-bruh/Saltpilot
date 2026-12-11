@@ -1,4 +1,4 @@
-# Saltpilot — practice box set (evals/practice_set.toml)
+# SurfacePilot — practice box set (evals/practice_set.toml)
 #
 # The measuring stick for the maturity gates (Main Proposal §3.4). Bars are
 # written BEFORE a gate run; a miss is a design finding (gaps.md), not a tweak.
@@ -13,7 +13,7 @@
 # and the cross-target `[gate.*]` aggregate bars.
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Aggregate bars (span targets). `saltpilot gate run <capability>` reads these.
+# Aggregate bars (span targets). `surfacepilot gate run <capability>` reads these.
 # ─────────────────────────────────────────────────────────────────────────────
 
 [gate."exec.run"]                       # G-EXEC — Requirements R35, tasks P2.4

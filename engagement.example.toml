@@ -1,4 +1,4 @@
-# Saltpilot v1 — example engagement config.
+# SurfacePilot v1 — example engagement config.
 # Copy to `engagement.toml` (gitignored) and edit for your authorized target.
 # The reasoner is selected by `kind`, never a per-call flag: practice -> cloud TEACHER,
 # real -> local SUPPORT. There is no setting that sends a `real` engagement to the cloud.

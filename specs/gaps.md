@@ -1,4 +1,4 @@
-# Saltpilot — Gaps Ledger (v2)
+# SurfacePilot — Gaps Ledger (v2)
 
 **The rule this file enforces:** it is **0 or 1**. Something is either *implemented and proven* (1), or it is a **declared gap** (0) listed here. No placeholder, no "looks done." If it is not real, it is a line below.
 
@@ -14,13 +14,13 @@
 
 These two areas were operator-owned and undesigned in v2. They are now designed in **`blueprints/05_EXEC_AUTO.md`**, behind every guardrail in P0–P3 (RoE, scope fail-closed, sandbox, egress allowlist, ledger, maturity gates). Both add gates; neither removes one. They stay **open** here until their own practice gates pass — a design is not a `1`.
 
-- [ ] **G-EXEC** *(designed: blueprint 05 · slot: P2 · gate: practice→live)* — **Command execution by Saltpilot against a target.** Saltpilot runs an offensive command in the sandbox, but only after the operator confirms the exact rendered argv (per-command, no batch, no auto-approve). **Close:** `exec.run` passes its practice gate and the operator promotes it (new task, P2).
+- [ ] **G-EXEC** *(designed: blueprint 05 · slot: P2 · gate: practice→live)* — **Command execution by SurfacePilot against a target.** SurfacePilot runs an offensive command in the sandbox, but only after the operator confirms the exact rendered argv (per-command, no batch, no auto-approve). **Close:** `exec.run` passes its practice gate and the operator promotes it (new task, P2).
 - [ ] **G-AUTO** *(designed: blueprint 05 · slot: P4 · gate: practice-only)* — **Autonomy beyond reconnaissance.** On practice targets only, an operator-armed, budget-bounded loop may chain exploit actions to a definition-of-done. A code check on `engagement.kind` refuses it off practice; there is no live gate — it can never be promoted to real. **Close:** `auto.exploit` passes its practice gate (new task, P4).
 
 The design is grounded in the peer projects (blueprint 05 §2): the interception gate (allow/deny/**ask**, deterministic risk score, compound-argv parsing, fail-closed) is from **ARTEX**; mandatory time bounds and output/arg caps are from **PentAGI**; tiered approval, interrupts, and the registration/execution split are from **Decepticon**.
 
-- [x] **G-EXEC-SPEC** *(dependent layer)* — Propagated 2026-12-09: `requirements.md` R35 + section H; `design.md` component §14, MCP `saltpilot-exec`, testing item 12; `tasks.md` Milestone P2.4 + P2 gate; Main Proposal §3.5/§8/§9. The dependent-layer files are now consistent with blueprint 05.
-- [x] **G-AUTO-SPEC** *(dependent layer)* — Propagated 2026-12-09: `requirements.md` R36 + validation P4 row; `design.md` component §15, MCP `saltpilot-auto`, testing item 13; `tasks.md` Phase P4 (Milestones P4.1–P4.3, practice gate, no live gate); Main Proposal §3.5/§9.
+- [x] **G-EXEC-SPEC** *(dependent layer)* — Propagated 2026-12-09: `requirements.md` R35 + section H; `design.md` component §14, MCP `surfacepilot-exec`, testing item 12; `tasks.md` Milestone P2.4 + P2 gate; Main Proposal §3.5/§8/§9. The dependent-layer files are now consistent with blueprint 05.
+- [x] **G-AUTO-SPEC** *(dependent layer)* — Propagated 2026-12-09: `requirements.md` R36 + validation P4 row; `design.md` component §15, MCP `surfacepilot-auto`, testing item 13; `tasks.md` Phase P4 (Milestones P4.1–P4.3, practice gate, no live gate); Main Proposal §3.5/§9.
 
 > **Design-vs-build note.** A blueprint is a design, not a `1`. The spec files are now consistent (G-EXEC-SPEC / G-AUTO-SPEC closed), but **G-EXEC and G-AUTO stay open** — they close only when `exec.run` / `auto.exploit` are built and pass their practice gates.
 
@@ -49,7 +49,7 @@ The design is grounded in the peer projects (blueprint 05 §2): the interception
 - [ ] **G-C1** *(low)* — `confidence` on findings is not calibrated (httpx hardcodes 0.9). It never gates anything; it must not be read as a probability. **Close:** derive from evidence strength or rename the field.
 
 ### Interface and operability
-- [ ] **G-I1** *(low)* — No standalone `saltpilot` CLI; everything runs through Hermes. v2 keeps this by design (the classic `hermes` CLI is the fallback surface). **Close:** add a thin console entrypoint only if a non-Hermes use appears; otherwise close as intentional.
+- [ ] **G-I1** *(low)* — No standalone `surfacepilot` CLI; everything runs through Hermes. v2 keeps this by design (the classic `hermes` CLI is the fallback surface). **Close:** add a thin console entrypoint only if a non-Hermes use appears; otherwise close as intentional.
 - [ ] **G-I2** *(medium)* — Setup has no model provisioning or health check. **Close:** P0.5.1.
 
 ### Recon breadth
@@ -65,11 +65,11 @@ The design is grounded in the peer projects (blueprint 05 §2): the interception
 - [ ] **G-W3** — A 44-column `top-right` rail is readable at 120 and 110 columns. (P0.6.3)
 - [ ] **G-W4** — Rail updates within 1 s; shows `stale` on a dead backend, then recovers. (P0.6.3)
 - [ ] **G-W5** — A widget can open another widget on a state change (needed for the alerts card). (P0.6.4)
-- [ ] **G-W6** — The Saltpilot skill can expose slash commands, and a modal can place text into the composer (needed for `/engage`). (P0.6.4)
+- [ ] **G-W6** — The SurfacePilot skill can expose slash commands, and a modal can place text into the composer (needed for `/engage`). (P0.6.4)
 
 ### Guardrails
-- [ ] **G-NET1** — Unknown whether Hermes's Docker egress proxy can enforce a *destination allowlist*; else Saltpilot adds nftables rules on the sandbox bridge. (P1.2.1)
-- [ ] **G-NET2** — DNS inside the sandbox: resolvers must be allowlisted without letting DNS become an exfiltration or scope-bypass channel (e.g. resolve only through a Saltpilot-controlled resolver that logs queries). Design detail open. (P1.2.2)
+- [ ] **G-NET1** — Unknown whether Hermes's Docker egress proxy can enforce a *destination allowlist*; else SurfacePilot adds nftables rules on the sandbox bridge. (P1.2.1)
+- [ ] **G-NET2** — DNS inside the sandbox: resolvers must be allowlisted without letting DNS become an exfiltration or scope-bypass channel (e.g. resolve only through a SurfacePilot-controlled resolver that logs queries). Design detail open. (P1.2.2)
 - [ ] **G-RoE1** — Program rules come from free-text program pages; turning them into `exclude_paths` / `forbidden_intents` is manual. A misread rule is a real-world risk. **Mitigation now:** the `/engage` form shows the parsed rules for operator review. **Close:** decide whether any assistance (model-proposed, operator-confirmed) is worth it.
 
 ### Data and evidence

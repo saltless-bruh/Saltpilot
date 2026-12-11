@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from saltpilot.interpret import CveVerdict, build_cve_validator
+from surfacepilot.interpret import CveVerdict, build_cve_validator
 
 SEED = str(Path(__file__).parent / "fixtures" / "cve_seed.json")
 
@@ -48,6 +48,6 @@ def test_version_out_of_range_is_mismatch():
 
 def test_empty_source_drops_everything_failsafe(monkeypatch):
     # No mirror configured -> everything NOT_FOUND, so no model-asserted CVE can ever be persisted.
-    monkeypatch.delenv("SALTPILOT_CVE_DB", raising=False)
+    monkeypatch.delenv("SURFACEPILOT_CVE_DB", raising=False)
     v = build_cve_validator("nvd_local")  # unresolved -> EmptyCveSource
     assert v.validate("CVE-2014-0160", "openssl", None) is CveVerdict.NOT_FOUND

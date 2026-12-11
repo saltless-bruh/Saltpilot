@@ -5,13 +5,13 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from saltpilot.adapters.httpx import HttpxAdapter
-from saltpilot.adapters.nmap import NmapAdapter
-from saltpilot.interpret import Interpretation, build_cve_validator
-from saltpilot.models import Completion, ProviderUnavailable, Role
-from saltpilot.recon import build_recon
-from saltpilot.store import GraphStore
-from saltpilot.workbench import RawOutput, ReconOutcome, ToolStatus
+from surfacepilot.adapters.httpx import HttpxAdapter
+from surfacepilot.adapters.nmap import NmapAdapter
+from surfacepilot.interpret import Interpretation, build_cve_validator
+from surfacepilot.models import Completion, ProviderUnavailable, Role
+from surfacepilot.recon import build_recon
+from surfacepilot.store import GraphStore
+from surfacepilot.workbench import RawOutput, ReconOutcome, ToolStatus
 
 FIX = Path(__file__).parent / "fixtures"
 NMAP = (FIX / "nmap_localhost.xml").read_text()

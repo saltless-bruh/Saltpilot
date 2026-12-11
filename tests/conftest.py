@@ -4,7 +4,7 @@ import textwrap
 
 import pytest
 
-from saltpilot.config import load_engagement
+from surfacepilot.config import load_engagement
 
 
 def _write_engagement(

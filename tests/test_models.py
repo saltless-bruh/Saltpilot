@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pytest
 
-from saltpilot.models import (
+from surfacepilot.models import (
     Completion,
     DeepSeekV4Provider,
     OllamaProvider,

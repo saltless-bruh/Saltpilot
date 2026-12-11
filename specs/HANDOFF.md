@@ -1,4 +1,4 @@
-# Saltpilot — Handoff: parts Claude does not build
+# SurfacePilot — Handoff: parts Claude does not build
 
 **Status:** open · **Opened:** 2026-12-09 · **Owner of excluded parts:** the operator, or a builder the operator picks.
 
@@ -38,7 +38,7 @@ The 0-or-1 rule (`gaps.md`) still applies: an excluded part is a `0` until its b
 Inside `AutoLoop.step()` (design.md §15), two things happen: (a) **deciding** the next action toward the armed goal, and (b) **gating and running** that action. H-1 is (a) only. Claude builds (b) and everything else in P4.
 
 ### Where it plugs in
-One interface, defined in `saltpilot/auto/source.py` with no implementation in the repo:
+One interface, defined in `surfacepilot/auto/source.py` with no implementation in the repo:
 
 ```python
 class ActionSource(Protocol):
@@ -70,12 +70,12 @@ class ProposedAction:
 
 ### Acceptance (how the builder knows it is done)
 - design.md test 13 passes with the real source wired in.
-- `saltpilot gate run auto.exploit` meets the bars in `evals/practice_set.toml` (after the items-1/2 fixes noted in `gaps.md`).
+- `surfacepilot gate run auto.exploit` meets the bars in `evals/practice_set.toml` (after the items-1/2 fixes noted in `gaps.md`).
 - The ledger chain for every gate run verifies.
 
 ### Notes
 - Nothing in the repo may import a concrete `ActionSource` until H-1 is delivered; `auto_arm` reports `capability unavailable: no action source installed` and refuses. That refusal is real behaviour, not a placeholder.
-- Suggested location for the delivered code: `saltpilot/auto/sources/<name>.py`, registered by name in `engagement.toml` `[auto] source = "<name>"`.
+- Suggested location for the delivered code: `surfacepilot/auto/sources/<name>.py`, registered by name in `engagement.toml` `[auto] source = "<name>"`.
 
 ---
 
@@ -96,7 +96,7 @@ Claude expects to build this when P2.4.4 is reached and will decide then. If it 
 - `kind = "real"` refuses until `exec.run` is promoted; the confirm stays after promotion (R35.9).
 
 ### Acceptance
-design.md test 12; `saltpilot gate run exec.run` meets `[gate."exec.run"]` (after the `ncat` case fix noted in `gaps.md`).
+design.md test 12; `surfacepilot gate run exec.run` meets `[gate."exec.run"]` (after the `ncat` case fix noted in `gaps.md`).
 
 ---
 

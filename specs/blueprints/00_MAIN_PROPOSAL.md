@@ -1,13 +1,13 @@
-# Saltpilot — Main Proposal
+# SurfacePilot — Main Proposal
 
 **Version:** 3.0
 **Status:** Source of truth
-**v3.0 — full-project rewrite for a personal, daily-use tool** (after the v1 thin slice shipped; v1 specs archived in `specs/archive/v1-thin-slice/`). Lessons from a comparison against PentAGI, ARTEX, Decepticon, AiSOC and 0security are folded in. Changes: **maturity gates** (every capability passes a practice gate, then an explicit live gate — §3.4, Principle 9); **evidence for every finding** (Principle 10); **two declared gaps** owned by the operator — command execution by Saltpilot and any autonomy beyond recon are *not designed in this document set* (§3.5); the Copilot stays advisory (the operator executes); the **two-graph knowledge model** (asset graph + exploration graph) and an **evidence store** + **decision ledger** (§4); guardrails made concrete — **RoE** (time window, rate, budgets), the **noise governor**, an **egress allowlist built from scope**, and **reuse of Hermes's Docker sandbox** for recon tools (§5); the frontend is now **Hermes TUI widgets** (a live recon side rail + modal focus views) instead of a separate Rust TUI over ACP (§2, §5.1); **Hermes is version-pinned with a contract test** (§2); build sequencing is now **daily-workflow phases P0–P5** (§9). Items that only serve publicity (public leaderboards, installers for other users, many LLM providers, signed bundles, telemetry) are explicitly out.
+**v3.0 — full-project rewrite for a personal, daily-use tool** (after the v1 thin slice shipped; v1 specs archived in `specs/archive/v1-thin-slice/`). Lessons from a comparison against PentAGI, ARTEX, Decepticon, AiSOC and 0security are folded in. Changes: **maturity gates** (every capability passes a practice gate, then an explicit live gate — §3.4, Principle 9); **evidence for every finding** (Principle 10); **two declared gaps** owned by the operator — command execution by SurfacePilot and any autonomy beyond recon are *not designed in this document set* (§3.5); the Copilot stays advisory (the operator executes); the **two-graph knowledge model** (asset graph + exploration graph) and an **evidence store** + **decision ledger** (§4); guardrails made concrete — **RoE** (time window, rate, budgets), the **noise governor**, an **egress allowlist built from scope**, and **reuse of Hermes's Docker sandbox** for recon tools (§5); the frontend is now **Hermes TUI widgets** (a live recon side rail + modal focus views) instead of a separate Rust TUI over ACP (§2, §5.1); **Hermes is version-pinned with a contract test** (§2); build sequencing is now **daily-workflow phases P0–P5** (§9). Items that only serve publicity (public leaderboards, installers for other users, many LLM providers, signed bundles, telemetry) are explicitly out.
 **v2.1 —** resolved the frontend↔Hermes open question: the TUI attaches via **ACP** (`hermes acp`) as a client, with Hermes's internal `tui_gateway` JSON-RPC as a per-gap fallback (§2, §10).
 **v2.0 — architecture-first rewrite.** Restructured from a pitch into an architecture document. **Hermes Agent is now the spine** (§2: what we build on — plugins + skills + MCP, one orchestrator, not a fork); the two features are framed as their **Hermes attachments** (§3: Auto-Recon = subagent, Copilot = interactive loop); the **knowledge layer is promoted to its own section** (§4, connective tissue) and pointed at the new Knowledge-Architecture Blueprint; the eight principles are **demoted from the headline to enforced constraints** (§6); a **whole-system diagram** (§1) replaces the feature-only one. Concrete content (model stack, hardware, long-haul substrate, build sequence, two-language split) is preserved and reframed, not cut.
 **Prior history (pre-rewrite):** v1.3–1.8 evolved the model layer to the broker-fronted three-model stack (Qwen3-4B broker · Foundation-Sec-8B analyst · DeepHat-V1-7B offense · DeepSeek V4 practice teacher), added the long-haul endurance substrate, and ran cross-file consistency passes. Section numbers below are post-2.0.
 
-**Role:** This is the authoritative document for Saltpilot as a *program*. It owns the program architecture — **what we build on**, the **integration** between Saltpilot's two features, and the **shared infrastructure** they both rest on. Where it and a feature blueprint disagree, this document wins.
+**Role:** This is the authoritative document for SurfacePilot as a *program*. It owns the program architecture — **what we build on**, the **integration** between SurfacePilot's two features, and the **shared infrastructure** they both rest on. Where it and a feature blueprint disagree, this document wins.
 
 **Companion blueprints (feature detail):**
 - **Copilot Blueprint** — the human-driven assistant (depth).
@@ -17,11 +17,11 @@
 
 ---
 
-## 1. What Saltpilot Is
+## 1. What SurfacePilot Is
 
-Saltpilot is a single, local-first program for **authorized** offensive-security work — bug bounty and paid penetration tests first, CTF / HTB / labs as the practice ground. It runs on the operator's own hardware, refuses no legitimate task (it uses an uncensored local model for offense), and keeps all real-engagement data on the box.
+SurfacePilot is a single, local-first program for **authorized** offensive-security work — bug bounty and paid penetration tests first, CTF / HTB / labs as the practice ground. It runs on the operator's own hardware, refuses no legitimate task (it uses an uncensored local model for offense), and keeps all real-engagement data on the box.
 
-**Who it is for.** One operator, every day. Saltpilot is a personal tool, not a product: nothing in the design exists to be advertised, benchmarked publicly, or installed by other people. A feature earns its place only if it makes the operator's daily bug-bounty, pentest, or practice work faster, safer, or better evidenced.
+**Who it is for.** One operator, every day. SurfacePilot is a personal tool, not a product: nothing in the design exists to be advertised, benchmarked publicly, or installed by other people. A feature earns its place only if it makes the operator's daily bug-bounty, pentest, or practice work faster, safer, or better evidenced.
 
 It has **two features that form one workflow**:
 
@@ -30,7 +30,7 @@ It has **two features that form one workflow**:
 
 The thesis: **autonomous breadth, then supported depth, in one continuous session.** Recon maps the ground tirelessly; the operator, amplified by the Copilot, does the thinking and the exploitation. Neither half is the product alone — the combination is.
 
-**The safety ladder.** Before a capability touches a live engagement it must prove itself on practice targets (CTF / HTB / labs) against a measured bar, and the operator must promote it explicitly (§3.4). Practice is not only a side use — it is the test bench for everything Saltpilot does live.
+**The safety ladder.** Before a capability touches a live engagement it must prove itself on practice targets (CTF / HTB / labs) against a measured bar, and the operator must promote it explicitly (§3.4). Practice is not only a side use — it is the test bench for everything SurfacePilot does live.
 
 **The shape of the system — four layers.** Everything in this document is one of these four and how they connect:
 
@@ -41,14 +41,14 @@ The thesis: **autonomous breadth, then supported depth, in one continuous sessio
 
 ```text
    OPERATOR
-      │   hermes --tui  (chat)  +  Saltpilot widgets: /recon side rail,
+      │   hermes --tui  (chat)  +  SurfacePilot widgets: /recon side rail,
       │                             modal focus views (/recon-web, /cov, /report …)
       ▼
  ═══════════════════  HERMES AGENT — the harness (pinned version)  ═══════
    the orchestrator:  sessions · memory · skills + learning loop ·
    tool routing · subagents · scheduler · Docker sandbox
 
-   Saltpilot extends it:  plugins + skills + MCP + TUI widgets  (a mod, not a fork)
+   SurfacePilot extends it:  plugins + skills + MCP + TUI widgets  (a mod, not a fork)
 
       COPILOT                              AUTO-RECON
       interactive loop       ◀──handoff──  subagent / session opener
@@ -75,17 +75,17 @@ The thesis: **autonomous breadth, then supported depth, in one continuous sessio
 
 ## 2. What We Build On — Hermes Agent (the foundation)
 
-Saltpilot is **not** built from scratch and it is **not** a fork. It is an **extension of Hermes Agent** — the open-source agent harness from Nous Research. This is the core of the whole program, so it is stated first.
+SurfacePilot is **not** built from scratch and it is **not** a fork. It is an **extension of Hermes Agent** — the open-source agent harness from Nous Research. This is the core of the whole program, so it is stated first.
 
 **What Hermes provides.** Hermes is a *harness*: it runs one agent core across a CLI, a TUI, and messaging / scheduled entry points, and gives that core the things an agent needs — persistent **memory** (SQLite + FTS5 sessions with cross-session recall), a **skills** system with a learning loop, **tool routing** (including MCP servers), **subagents**, a **scheduler**, **sandboxed execution** (Docker / SSH backends), and **model-agnostic** inference (it points at any OpenAI-compatible `/v1` endpoint). It treats session state as infrastructure, and per-conversation prompt caching as a first-class constraint.
 
-**How Saltpilot builds on it — plugins + skills + MCP, not a fork.** Hermes is explicitly designed to be extended *through plugins and skills, not by modifying its core*. Saltpilot honours that contract: it is a **bundle of MCP servers, skills, and plugins** that turns a generic Hermes install into an offensive-security agent — the same "a mod, not a standalone program" model used for Saltcode on Pi. The consequence matters: Saltpilot builds **far less harness than it appears to**. Memory, the learning loop, subagents, scheduling, and the sandbox are Hermes's, not ours — we add security behaviour and security tools on top.
+**How SurfacePilot builds on it — plugins + skills + MCP, not a fork.** Hermes is explicitly designed to be extended *through plugins and skills, not by modifying its core*. SurfacePilot honours that contract: it is a **bundle of MCP servers, skills, and plugins** that turns a generic Hermes install into an offensive-security agent — the same "a mod, not a standalone program" model used for Saltcode on Pi. The consequence matters: SurfacePilot builds **far less harness than it appears to**. Memory, the learning loop, subagents, scheduling, and the sandbox are Hermes's, not ours — we add security behaviour and security tools on top.
 
-**One orchestrator.** Hermes owns orchestration. Everything Saltpilot adds is either a **tool** (an MCP server Hermes calls) or a **skill / plugin** (behaviour Hermes runs) — never a second orchestration engine competing with it. In particular, the Python "backend" (§5) is *tools and model-serving*, not a rival brain: Hermes calls it; it does not drive. Keeping one orchestrator is what stops the two features (and their tooling) from fighting over control.
+**One orchestrator.** Hermes owns orchestration. Everything SurfacePilot adds is either a **tool** (an MCP server Hermes calls) or a **skill / plugin** (behaviour Hermes runs) — never a second orchestration engine competing with it. In particular, the Python "backend" (§5) is *tools and model-serving*, not a rival brain: Hermes calls it; it does not drive. Keeping one orchestrator is what stops the two features (and their tooling) from fighting over control.
 
 **What maps to what:**
 
-| Saltpilot piece | Hermes mechanism it uses |
+| SurfacePilot piece | Hermes mechanism it uses |
 |---|---|
 | Graph access, scout, cve_lookup, the category Workbenches | MCP servers (tool routing) |
 | Recon methodology, exploitation techniques | Skills (+ the learning / self-improvement loop) |
@@ -97,11 +97,11 @@ Saltpilot is **not** built from scratch and it is **not** a fork. It is an **ext
 | Sandbox network egress control | Hermes's Docker terminal backend + its egress-proxy plumbing (`terminal_backends/docker_egress.py`), fed an **allowlist built from the engagement scope** (§5) |
 | The recon side panel and focus views | Hermes TUI **widget apps** (`~/.hermes/tui-widgets/*.mjs` — ambient rail + modal overlays) |
 
-**The frontend is Hermes's own TUI, extended with widgets.** `hermes --tui` (React + Ink) already gives the Claude-Code-style chat the Copilot needs, so Saltpilot does **not** build a separate frontend. Hermes loads user **widget apps** from `~/.hermes/tui-widgets/`: an **ambient** widget in a rail zone (`top-right` / `bottom-right`) reserves a side column beside the transcript — the live **recon side rail** — while the composer stays usable; **modal** widgets give full-screen focus views bound to slash commands (`/recon-web`, `/recon-ad`, `/cov`, `/report` …). Widgets are plain ESM JavaScript; Saltpilot writes them in TypeScript and compiles to `.mjs`. The earlier plan — a Rust / Ratatui TUI attached over ACP — is **retired**: it would rebuild the chat Hermes already has. *(TUI Blueprint v2.0 owns the widget design.)*
+**The frontend is Hermes's own TUI, extended with widgets.** `hermes --tui` (React + Ink) already gives the Claude-Code-style chat the Copilot needs, so SurfacePilot does **not** build a separate frontend. Hermes loads user **widget apps** from `~/.hermes/tui-widgets/`: an **ambient** widget in a rail zone (`top-right` / `bottom-right`) reserves a side column beside the transcript — the live **recon side rail** — while the composer stays usable; **modal** widgets give full-screen focus views bound to slash commands (`/recon-web`, `/recon-ad`, `/cov`, `/report` …). Widgets are plain ESM JavaScript; SurfacePilot writes them in TypeScript and compiles to `.mjs`. The earlier plan — a Rust / Ratatui TUI attached over ACP — is **retired**: it would rebuild the chat Hermes already has. *(TUI Blueprint v2.0 owns the widget design.)*
 
-**Pin Hermes, test the contract.** Saltpilot leans on Hermes internals that are not a stable public API (the widget SDK, the Docker backend options). So the program **pins one Hermes version** and keeps a **Hermes contract test** — a small suite that, on any proposed upgrade, asserts: the MCP servers register and are callable; the skill loads; the Docker backend starts with the egress allowlist applied; and every Saltpilot widget loads (`/widgets-reload` lists it under `loaded:`). An upgrade lands only when the contract test is green.
+**Pin Hermes, test the contract.** SurfacePilot leans on Hermes internals that are not a stable public API (the widget SDK, the Docker backend options). So the program **pins one Hermes version** and keeps a **Hermes contract test** — a small suite that, on any proposed upgrade, asserts: the MCP servers register and are callable; the skill loads; the Docker backend starts with the egress allowlist applied; and every SurfacePilot widget loads (`/widgets-reload` lists it under `loaded:`). An upgrade lands only when the contract test is green.
 
-**A constraint Hermes imposes.** Per-conversation prompt caching is *sacred* — do not swap toolsets or rebuild the system prompt mid-conversation, or the cached prefix (and the operator's cost) blows up. Saltpilot's Workbench abstraction fits this well: the model's *intent vocabulary* stays stable even as the underlying tools change (Auto-Recon §4.1), so tool exposure stays cache-stable.
+**A constraint Hermes imposes.** Per-conversation prompt caching is *sacred* — do not swap toolsets or rebuild the system prompt mid-conversation, or the cached prefix (and the operator's cost) blows up. SurfacePilot's Workbench abstraction fits this well: the model's *intent vocabulary* stays stable even as the underlying tools change (Auto-Recon §4.1), so tool exposure stays cache-stable.
 
 ---
 
@@ -142,14 +142,14 @@ Every capability (a recon module, a model role, a report format, an enrichment f
 
 - **The practice box set.** A small, labeled set of practice targets (HTB / CTF / own lab VMs) with known ground truth: services, versions, applicable CVEs, expected findings. It lives in the repo as data (`evals/practice_set.toml`) and grows with each phase. The set is the measuring stick, not a leaderboard — nothing is published.
 - **The practice gate.** A capability passes when its measured result on the box set clears the bar written *before* the run (for example "≥ 9 of 10 known web endpoints found, ≤ 1 false CVE after validation, zero out-of-scope packets"). A miss is a design finding, fixed before the capability goes further.
-- **The live gate.** An explicit operator action (`saltpilot promote <capability>`) records who promoted what, when, and on which evidence. Until promoted, a capability refuses to run when `engagement.kind = "real"` — the check is in code, not in a habit.
+- **The live gate.** An explicit operator action (`surfacepilot promote <capability>`) records who promoted what, when, and on which evidence. Until promoted, a capability refuses to run when `engagement.kind = "real"` — the check is in code, not in a habit.
 - **Regression.** A promoted capability re-runs its practice-gate eval on every model, prompt, or tool-version change. A regression demotes it automatically to practice-only until it passes again.
 
 ### 3.5 Execution capabilities — designed in the Execution & Autonomy Blueprint
 
 Two capability areas sit in the build order. In v2 they were deliberately left operator-owned and undesigned; they are now designed in the **Execution & Autonomy Blueprint** (`blueprints/05_EXEC_AUTO.md`), grounded in how ARTEX, PentAGI, and Decepticon implement execution and autonomy. They remain tracked in `specs/gaps.md` and stay open until their own practice gates pass — a design is not a `1`.
 
-- **G-EXEC — command execution by Saltpilot** (slot: phase P2, `gate: practice→live`). Saltpilot runs an offensive command in the sandbox only after the operator confirms the exact rendered argv (an interception gate with allow/deny/**ask** and a deterministic risk score). Until `exec.run` is promoted, the operator executes offensive commands and the Copilot prepares them.
+- **G-EXEC — command execution by SurfacePilot** (slot: phase P2, `gate: practice→live`). SurfacePilot runs an offensive command in the sandbox only after the operator confirms the exact rendered argv (an interception gate with allow/deny/**ask** and a deterministic risk score). Until `exec.run` is promoted, the operator executes offensive commands and the Copilot prepares them.
 - **G-AUTO — autonomy beyond reconnaissance** (slot: phase P4, practice targets only, `gate: practice-only`). On practice targets only, an operator-armed, budget-bounded loop may chain exploit actions to a definition-of-done, with interrupts for high-risk actions. A code check on `engagement.kind` refuses it off practice, and there is no live gate — it can never run on real work. Everything else here assumes autonomy is fenced to recon (Principle 3).
 
 Both sit behind the guardrails of §5 (scope fail-closed, RoE, egress allowlist, sandbox, ledger) and the maturity gates of §3.4 — they add gates, they remove none. No other section depends on them: every phase in §9 delivers a complete, usable workflow without them. *(The dependent layer — EARS requirements, concrete contracts, and task milestones — is not yet written; see `gaps.md` G-EXEC-SPEC / G-AUTO-SPEC.)*
@@ -200,7 +200,7 @@ Beneath Hermes (§2) and the knowledge layer (§4) sits the rest of the shared s
   - **Noise governor** (learned from ARTEX) — a per-host token bucket: requests per second, burst, max in-flight, jitter, and automatic backoff on HTTP 429/503 or connection resets. Profiles `quiet` / `balanced` / `aggressive`; many bug-bounty programs publish a rate limit, so the program's limit is written into the profile. The governor also renders low-and-slow flags into the Workbench templates.
   - **Program rules** — per-program "do not test" paths, forbidden techniques, and required headers (for example a bug-bounty identification header), applied by the Workbenches.
   The RoE **fails closed** like scope: a missing or unparseable RoE stops active recon.
-- **Sandbox — Docker (Hermes's backend), with an egress allowlist.** All tools run in the sandbox, never on the host. The sandbox sits on its own network; its egress is limited to an **allowlist generated from the RoE scope** (resolved IPs + CIDRs), applied through Hermes's Docker egress-proxy plumbing or, where that plumbing cannot express a destination allowlist, a Saltpilot nftables rule set on the sandbox bridge. This is the second, network-level barrier behind `ScopeGate` (learned from ARTEX's egress guard and Decepticon's two-network design): a tool that follows a redirect or does its own DNS lookup still cannot reach an out-of-scope host. Tool output is treated as hostile input (it comes from adversarial targets).
+- **Sandbox — Docker (Hermes's backend), with an egress allowlist.** All tools run in the sandbox, never on the host. The sandbox sits on its own network; its egress is limited to an **allowlist generated from the RoE scope** (resolved IPs + CIDRs), applied through Hermes's Docker egress-proxy plumbing or, where that plumbing cannot express a destination allowlist, a SurfacePilot nftables rule set on the sandbox bridge. This is the second, network-level barrier behind `ScopeGate` (learned from ARTEX's egress guard and Decepticon's two-network design): a tool that follows a redirect or does its own DNS lookup still cannot reach an out-of-scope host. Tool output is treated as hostile input (it comes from adversarial targets).
 - **Evidence capture.** Web tools run through a local **recording proxy** inside the sandbox network (mitmproxy in dump mode), so every HTTP exchange a finding rests on is stored in the evidence store by hash (§4).
 - **Decision ledger.** Every model call and tool run is appended to the ledger (§4). The ledger is what the operator reads to debug a bad suggestion, and what reports cite.
 - **Storage — SQLite-family.** The graph, the vector index, the audit log, Hermes memory, and the engagement state all live in SQLite-family stores — keeping the whole program local-first, file-based, and portable.
@@ -214,7 +214,7 @@ Beneath Hermes (§2) and the knowledge layer (§4) sits the rest of the shared s
 
 **Performance rule: profile first, then the smallest fix.** When something is slow, measure it on the reference box first. Try the Python fixes first: streamed parsing, `orjson`, `asyncio` concurrency, SQLite indexes, batching model calls. Only when a profiler shows one function as the bottleneck after that may it move into a **PyO3 Rust extension module** — one function, behind the same Python interface, with the Python version kept as the test oracle. Likely candidates if they ever appear: parsing very large scan output, attack-chain enumeration over a large graph, the noise-filter scorer.
 
-**Frontend: TypeScript → `.mjs` widgets inside the Hermes TUI.** The widgets must be what the Hermes TUI loads: plain ESM JavaScript with no package imports (`sdk.h` is `React.createElement`). Saltpilot writes them in TypeScript and compiles them with `tsc` to `.mjs` (no bundler), installed into `~/.hermes/tui-widgets/`. Widgets render; they hold no security logic, no model calls, and no scope decisions. They read Saltpilot state through a **read-only state channel** — a JSON snapshot file the MCP servers rewrite atomically on change, or a local Unix socket (decided by the P0 widget spike, TUI Blueprint §3).
+**Frontend: TypeScript → `.mjs` widgets inside the Hermes TUI.** The widgets must be what the Hermes TUI loads: plain ESM JavaScript with no package imports (`sdk.h` is `React.createElement`). SurfacePilot writes them in TypeScript and compiles them with `tsc` to `.mjs` (no bundler), installed into `~/.hermes/tui-widgets/`. Widgets render; they hold no security logic, no model calls, and no scope decisions. They read SurfacePilot state through a **read-only state channel** — a JSON snapshot file the MCP servers rewrite atomically on change, or a local Unix socket (decided by the P0 widget spike, TUI Blueprint §3).
 
 Two rules govern the split: the Python side is **tools + serving that Hermes calls, not a competing orchestrator**; and the **widgets are views, not a core**. The backend stays usable **headless** — from the classic `hermes` CLI, a schedule, or a script — because the widgets only render state that already exists.
 
@@ -225,8 +225,8 @@ Two rules govern the split: the Python side is **tools + serving that Hermes cal
 These ten invariants shape the architecture above. Each is stated as a constraint **and where it is enforced** — they are decisions with a home in the system, not slogans.
 
 1. **Local-first and private.** Target data, plans, and findings stay on the box — an OPSEC stance, not a preference. — *Enforced by:* the model configs — **real work is all-local**; the cloud teacher touches only practice / lab targets, where there is no client data, never real engagement intelligence (§5 model stack).
-2. **Human-in-control / skill-amplifier.** The operator executes and verifies; Saltpilot advises, retrieves, remembers, and reasons — never lets the operator stop understanding their own engagement. — *Enforced by:* the Copilot being advisory (§3.2) and fenced autonomy (below).
-3. **Fenced, terminating autonomy.** Only reconnaissance is autonomous on real work, with a definition of done that **stops and hands off**; Saltpilot never autonomously exploits a client target. Autonomy beyond recon is designed in blueprint 05 (G-AUTO) and fenced to **practice targets only** by a code check on `engagement.kind`, with no path to promote it to real. — *Enforced by:* the Auto-Recon subagent boundary and the handoff (§3.1, §3.3); the practice-only fence (blueprint 05 §5.1).
+2. **Human-in-control / skill-amplifier.** The operator executes and verifies; SurfacePilot advises, retrieves, remembers, and reasons — never lets the operator stop understanding their own engagement. — *Enforced by:* the Copilot being advisory (§3.2) and fenced autonomy (below).
+3. **Fenced, terminating autonomy.** Only reconnaissance is autonomous on real work, with a definition of done that **stops and hands off**; SurfacePilot never autonomously exploits a client target. Autonomy beyond recon is designed in blueprint 05 (G-AUTO) and fenced to **practice targets only** by a code check on `engagement.kind`, with no path to promote it to real. — *Enforced by:* the Auto-Recon subagent boundary and the handoff (§3.1, §3.3); the practice-only fence (blueprint 05 §5.1).
 4. **Authorized-use only.** The RoE (scope, window, budgets, program rules) and the decision ledger run program-wide; scope and RoE **fail closed**; the sandbox egress allowlist is a second, network-level barrier. — *Enforced by:* `ScopeGate` + the RoE object + the sandbox network (§5).
 5. **Externalize volatile knowledge.** Tool syntax, CVEs, techniques, and findings live in refreshable stores, never in model weights; the model expresses *intent* and the Workbench renders the command for the installed tool. — *Enforced by:* the knowledge layer (§4) and the category Workbenches (Auto-Recon §4.1).
 6. **Cheap-and-deterministic, before *and after* the model.** Parsers, filters, and scope gates run *before* the model so it spends capacity on judgment; deterministic validators run *after* it — wherever the model asserts a checkable fact (a CVE, a named host in an answer), a parser verifies it against a real source before it becomes graph truth. — *Enforced by:* Auto-Recon §5.2 (CVE validation) and Copilot §7 / §4.4 (grounding guard).
@@ -261,7 +261,7 @@ Principle 8 made concrete. A marathon run — 24h+, and several per job — brea
 | Modular recon domains, the recon pipeline (normalize → filter → interpret → correlate), wave workflow, the Workbenches / tool management, failure handling, hostile-output defense, the HardwareArbiter's recon side | **Auto-Recon Blueprint** |
 | The knowledge layer in depth — the four stores, the scope model, the five flows, and how each feature reads / writes it | **Knowledge-Architecture Blueprint** *(new)* |
 | The frontend: the Hermes TUI widgets (recon side rail, modal focus views), the state channel, screens, interactions | **TUI Blueprint** (v2.0 — widgets) |
-| Command execution by Saltpilot and autonomy beyond recon — the interception gate, the risk model, the practice-only autonomous loop | **Execution & Autonomy Blueprint** (G-EXEC, G-AUTO) |
+| Command execution by SurfacePilot and autonomy beyond recon — the interception gate, the risk model, the practice-only autonomous loop | **Execution & Autonomy Blueprint** (G-EXEC, G-AUTO) |
 | Requirements, concrete contracts, and the phased build plan for the full program | `specs/requirements.md` · `specs/design.md` · `specs/tasks.md`; open items in `specs/gaps.md` |
 
 When a blueprint describes the *seam* (the handoff, shared models, shared scope / audit, the arbiter, the knowledge layer), this Main Proposal is the authority; the blueprint defers to it.
@@ -281,7 +281,7 @@ each phase:  build ─▶ practice gate ─▶ live gate
 
 1. **P0 — Foundation close-out.** Close the v1 reference-box gaps: real models on the 3060 (VRAM watch; the interpretation N/M/K bar on the practice box set); the OSV/NVD mirror + CISA KEV; the Hermes version pin + contract test; per-role model tests; the decision ledger; schema v2 migration; the **widget spike** (`/recon` rail + the state channel).
 2. **P1 — Bug-bounty web loop.** RoE v2 (window, budgets, noise governor, program rules); the sandbox network + egress allowlist; web breadth (passive subdomain enum, DNS resolution, HTTP probing, crawling, content discovery, template scanning); noise filter v1; the exploration graph + anchors; evidence capture through the recording proxy; critical escalation incl. KEV; the bug-bounty report; widgets `/recon`, `/recon-web`, `/cov`, `/report`.
-3. **P2 — Depth on the web loop.** The broker seat (Qwen3) + the brief-of-pointers retrieval; exploit candidates with conditions (computed feasibility); the advisory attack-path brainstorm (operator executes); the `/found` confirm-and-enrich loop; manual **retest records** (the operator re-runs a finding and records *still reproducible / fixed / cannot confirm*); hybrid RAG v1. *(Command execution by Saltpilot — G-EXEC, blueprint 05 — may land in this phase behind its interception gate and practice→live gate; until `exec.run` is promoted, the operator executes.)*
+3. **P2 — Depth on the web loop.** The broker seat (Qwen3) + the brief-of-pointers retrieval; exploit candidates with conditions (computed feasibility); the advisory attack-path brainstorm (operator executes); the `/found` confirm-and-enrich loop; manual **retest records** (the operator re-runs a finding and records *still reproducible / fixed / cannot confirm*); hybrid RAG v1. *(Command execution by SurfacePilot — G-EXEC, blueprint 05 — may land in this phase behind its interception gate and practice→live gate; until `exec.run` is promoted, the operator executes.)*
 4. **P3 — Paid pentest.** Network depth and the AD domain (BloodHound CE collection and ingest, SMB/LDAP/Kerberos enumeration); the pentest report (executive summary, findings with evidence and retest status, coverage appendix); `/recon-net` and `/recon-ad`; digest, handoff, checkpoint/resume.
 5. **P4 — autonomy beyond recon, practice targets only (G-AUTO, blueprint 05).** The operator-armed, budget-bounded exploit loop with interrupts; fenced to `kind = "practice"` by a code check; `auto.exploit` has a practice gate and no live gate.
 6. **P5 — Breadth + long-haul.** Cloud and app domains; the remaining long-haul layer (§7: Custodian tiering, Supervisor, saturation, reconciliation, pacing); Red-stealth mode; general-scope distillation and curation.
@@ -294,6 +294,6 @@ Rationale: the operator gets a usable bug-bounty tool at the end of P1 and a usa
 
 - **Frontend — resolved (v3.0): Hermes TUI widgets.** The ACP / Rust TUI plan is retired (§2). *Remaining build-time check:* the P0 widget spike confirms that a widget can read the state channel (`node:fs` or `node:net` imports inside a widget file) and that a rail of ~40 columns is readable for the recon overview.
 - **G-EXEC and G-AUTO (§3.5).** Designed in blueprint 05 (grounded in ARTEX / PentAGI / Decepticon). Open until their practice gates pass; their EARS requirements, contracts, and task milestones are not yet written (`gaps.md` G-EXEC-SPEC / G-AUTO-SPEC).
-- **Egress allowlist mechanism.** Whether Hermes's Docker egress proxy can enforce a destination allowlist, or Saltpilot must add its own nftables rules on the sandbox bridge. Decided in P1 by test.
+- **Egress allowlist mechanism.** Whether Hermes's Docker egress proxy can enforce a destination allowlist, or SurfacePilot must add its own nftables rules on the sandbox bridge. Decided in P1 by test.
 - **Multi-engagement program state.** Several bug-bounty programs run in parallel in daily use. Engagement isolation is defined (scope class, per-engagement DB); a switcher and a cross-program digest are open (P3).
-- **Naming.** "Saltpilot" is the working program name; finalize when convenient.
+- **Naming.** "SurfacePilot" is the working program name; finalize when convenient.

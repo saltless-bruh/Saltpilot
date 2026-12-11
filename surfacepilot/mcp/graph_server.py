@@ -43,7 +43,7 @@ def query_findings(store: GraphStore, engagement_id: str) -> list[dict]:
 
 
 def build_graph_server(store: GraphStore) -> FastMCP:
-    server = FastMCP("saltpilot-graph")
+    server = FastMCP("surfacepilot-graph")
 
     @server.tool()
     def graph_query(engagement_id: str, kind: str | None = None) -> list[dict]:
@@ -59,7 +59,7 @@ def build_graph_server(store: GraphStore) -> FastMCP:
 
 
 def main() -> None:  # entrypoint Hermes launches over stdio
-    store = GraphStore(os.environ.get("SALTPILOT_DB", "engagement.sqlite"))
+    store = GraphStore(os.environ.get("SURFACEPILOT_DB", "engagement.sqlite"))
     store.init_schema()
     build_graph_server(store).run()
 

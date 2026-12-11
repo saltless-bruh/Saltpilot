@@ -352,7 +352,7 @@ def build_model_provider(
     (`DEEPSEEK_API_KEY`), never from `engagement.toml`.
     """
     residency = residency if residency is not None else ResidencyManager()
-    ollama_url = ollama_base_url or os.environ.get("SALTPILOT_OLLAMA_URL") or DEFAULT_OLLAMA_URL
+    ollama_url = ollama_base_url or os.environ.get("SURFACEPILOT_OLLAMA_URL") or DEFAULT_OLLAMA_URL
 
     analysis = OllamaProvider(
         engagement.models.analysis, base_url=ollama_url, residency=residency, http_post=http_post

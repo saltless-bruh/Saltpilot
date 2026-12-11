@@ -9,10 +9,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from saltpilot.adapters.nmap import NmapAdapter
-from saltpilot.recon import build_network_recon
-from saltpilot.store import GraphStore
-from saltpilot.workbench import RawOutput, ReconOutcome, ToolStatus
+from surfacepilot.adapters.nmap import NmapAdapter
+from surfacepilot.recon import build_network_recon
+from surfacepilot.store import GraphStore
+from surfacepilot.workbench import RawOutput, ReconOutcome, ToolStatus
 
 FIXTURE = (Path(__file__).parent / "fixtures" / "nmap_localhost.xml").read_text()
 

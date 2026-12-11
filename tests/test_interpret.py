@@ -8,8 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from saltpilot.findings import Finding
-from saltpilot.interpret import (
+from surfacepilot.findings import Finding
+from surfacepilot.interpret import (
     DELIM_CLOSE,
     DELIM_OPEN,
     Interpreter,
@@ -17,7 +17,7 @@ from saltpilot.interpret import (
     build_interpret_prompt,
     parse_interpretation_reply,
 )
-from saltpilot.models import Completion, ProviderUnavailable, Role
+from surfacepilot.models import Completion, ProviderUnavailable, Role
 
 SEED = str(Path(__file__).parent / "fixtures" / "cve_seed.json")
 

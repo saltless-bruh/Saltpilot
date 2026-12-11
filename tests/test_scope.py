@@ -12,7 +12,7 @@ import socket
 
 import pytest
 
-from saltpilot.scope import ScopeGate, ScopeVerdict
+from surfacepilot.scope import ScopeGate, ScopeVerdict
 
 
 def make_resolver(mapping: dict[str, list[str]], errors: tuple[str, ...] = ()):
