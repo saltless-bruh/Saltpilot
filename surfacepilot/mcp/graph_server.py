@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import os
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 
 from ..store import GraphStore
 
@@ -42,8 +42,8 @@ def query_findings(store: GraphStore, engagement_id: str) -> list[dict]:
     return [dict(r) for r in rows]
 
 
-def build_graph_server(store: GraphStore) -> FastMCP:
-    server = FastMCP("surfacepilot-graph")
+def build_graph_server(store: GraphStore) -> MCPServer:
+    server = MCPServer("surfacepilot-graph")
 
     @server.tool()
     def graph_query(engagement_id: str, kind: str | None = None) -> list[dict]:

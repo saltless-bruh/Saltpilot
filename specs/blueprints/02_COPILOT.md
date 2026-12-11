@@ -583,7 +583,7 @@ Consolidated view of the tools and technologies, **default choice in bold** wher
 |---|---|---|
 | Agent runtime | **Hermes Agent** (Nous Research) | Harness: working memory, learning loop, skill engine, tool routing |
 | Tool protocol | **MCP** (Model Context Protocol) | Exposes the knowledge layer and external tools to Hermes |
-| MCP SDK | **Python FastMCP** (Node/TS MCP SDK acceptable per-server) | Build the `graph_query` / `graph_write` / `retrieve` / `cve_lookup` / `scout` servers |
+| MCP SDK | **Python MCP SDK 2.x `MCPServer`** (formerly FastMCP) (Node/TS MCP SDK acceptable per-server) | Build the `graph_query` / `graph_write` / `retrieve` / `cve_lookup` / `scout` servers |
 | Skills format | **agentskills.io** | Portable CTF procedures the learning loop refines |
 
 ### 12.2 Models and inference

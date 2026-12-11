@@ -4,15 +4,15 @@ from __future__ import annotations
 
 import os
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 
 from ..config import Engagement, load_engagement
 from ..scope import ScopeGate
 
 
-def build_scope_server(engagement: Engagement) -> FastMCP:
+def build_scope_server(engagement: Engagement) -> MCPServer:
     gate = ScopeGate(engagement.in_scope, engagement.out_of_scope)
-    server = FastMCP("surfacepilot-scope")
+    server = MCPServer("surfacepilot-scope")
 
     @server.tool()
     def scope_check(asset: str) -> str:

@@ -11,7 +11,7 @@ Servers and the core they wrap:
     graph-MCP   -> surfacepilot.store.GraphStore       graph_query · graph_findings
     copilot-MCP -> surfacepilot.query.CopilotQuery     ask (grounded, guarded answer)
 
-Each `build_*_server(...)` returns a FastMCP instance bound to an engagement/store; each module's
+Each `build_*_server(...)` returns an `MCPServer` (mcp 2.x; formerly `FastMCP`) instance bound to an engagement/store; each module's
 `main()` reads SURFACEPILOT_ENGAGEMENT / SURFACEPILOT_DB from the environment and runs the server over
 stdio (how Hermes launches an MCP server). These are exposed as console entrypoints
 (`surfacepilot-{scope,graph,recon}-mcp`). Registration WITH Hermes (`hermes mcp add`, then

@@ -210,7 +210,7 @@ Beneath Hermes (§2) and the knowledge layer (§4) sits the rest of the shared s
 
 ### 5.1 Implementation stack (the two-language split)
 
-**Backend: Python.** Model serving (Ollama / llama.cpp), the RAG stack (BGE-M3, sqlite-vec, reranker), the noise filter, the MCP servers, and recon orchestration stay in Python. The time in a recon-and-answer cycle is spent in places Python does not run — model inference (C++/CUDA), the scanners (C / Go binaries), network waits, and SQLite (C) — so a Rust rewrite would buy almost nothing and cost the working v1 code and its tests. Hermes, its plugins, and the MCP SDK (`FastMCP`) are Python too.
+**Backend: Python.** Model serving (Ollama / llama.cpp), the RAG stack (BGE-M3, sqlite-vec, reranker), the noise filter, the MCP servers, and recon orchestration stay in Python. The time in a recon-and-answer cycle is spent in places Python does not run — model inference (C++/CUDA), the scanners (C / Go binaries), network waits, and SQLite (C) — so a Rust rewrite would buy almost nothing and cost the working v1 code and its tests. Hermes, its plugins, and the MCP SDK (2.x `MCPServer`, formerly `FastMCP`) are Python too.
 
 **Performance rule: profile first, then the smallest fix.** When something is slow, measure it on the reference box first. Try the Python fixes first: streamed parsing, `orjson`, `asyncio` concurrency, SQLite indexes, batching model calls. Only when a profiler shows one function as the bottleneck after that may it move into a **PyO3 Rust extension module** — one function, behind the same Python interface, with the Python version kept as the test oracle. Likely candidates if they ever appear: parsing very large scan output, attack-chain enumeration over a large graph, the noise-filter scorer.
 

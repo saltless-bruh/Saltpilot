@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import os
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 
 from ..config import Engagement, load_engagement
 from ..models import build_model_provider
@@ -18,8 +18,8 @@ from ..query import CopilotQuery
 from ..store import GraphStore
 
 
-def build_copilot_server(engagement: Engagement, store: GraphStore, model) -> FastMCP:
-    server = FastMCP("surfacepilot-copilot")
+def build_copilot_server(engagement: Engagement, store: GraphStore, model) -> MCPServer:
+    server = MCPServer("surfacepilot-copilot")
     copilot = CopilotQuery(store, engagement.id)
 
     @server.tool()

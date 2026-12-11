@@ -13,7 +13,7 @@ requires-python = ">=3.11"
 # in the milestone that first needs them, per tasks.md.
 dependencies = [
     "defusedxml>=0.7",
-    "mcp>=1.2",
+    "mcp>=2.3,<3",   # matches the pinned Hermes (mcp==2.3.0) installed in the same venv
 ]
 
 [project.optional-dependencies]

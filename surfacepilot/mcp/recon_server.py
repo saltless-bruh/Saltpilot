@@ -4,15 +4,15 @@ from __future__ import annotations
 
 import os
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 
 from ..config import Engagement, load_engagement
 from ..recon import build_recon
 from ..store import GraphStore
 
 
-def build_recon_server(engagement: Engagement, store: GraphStore, *, httpx_binary: str = "httpx") -> FastMCP:
-    server = FastMCP("surfacepilot-recon")
+def build_recon_server(engagement: Engagement, store: GraphStore, *, httpx_binary: str = "httpx") -> MCPServer:
+    server = MCPServer("surfacepilot-recon")
 
     @server.tool()
     def run_recon() -> dict:
